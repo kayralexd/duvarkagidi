@@ -63,6 +63,8 @@ class Landscape {
     val starY = FloatArray(MAX_STARS)
     val starR = FloatArray(MAX_STARS)
     val starB = FloatArray(MAX_STARS)
+    val starPhase = FloatArray(MAX_STARS)
+    val starSpeed = FloatArray(MAX_STARS)
 
     fun build(w: Int, h: Int) {
         width = w.coerceAtLeast(1).toFloat()
@@ -274,6 +276,8 @@ class Landscape {
             starY[i] = v * v * maxY
             starR[i] = minDim * (0.0012f + rnd.nextFloat() * rnd.nextFloat() * 0.0028f)
             starB[i] = 0.35f + rnd.nextFloat() * 0.65f
+            starPhase[i] = rnd.nextFloat() * 6.283f
+            starSpeed[i] = 0.8f + rnd.nextFloat() * 2.6f
         }
     }
 

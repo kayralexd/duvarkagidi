@@ -50,6 +50,8 @@ class TestActivity : Activity() {
     private lateinit var timeLabel: TextView
     private lateinit var dateLabel: TextView
     private lateinit var tempLabel: TextView
+    private lateinit var windLabel: TextView
+    private lateinit var windBar: SeekBar
     private lateinit var timeBar: SeekBar
     private lateinit var dateBar: SeekBar
     private lateinit var tempBar: SeekBar
@@ -125,6 +127,9 @@ class TestActivity : Activity() {
         }
         controls.addView(weatherSpinner)
 
+        windLabel = label(controls)
+        windBar = seekBar(controls, 80) { onSettingsChanged() }   // 0..80 km/sa
+
         applyBox = CheckBox(this).apply {
             text = "Bu ayarları duvar kâğıdında da göster"
             setPadding(0, pad / 2, 0, 0)
@@ -177,6 +182,7 @@ class TestActivity : Activity() {
         val temp = if (enabled) TestSettings.temperature(p) else TestSettings.DEFAULT_TEMP
         tempBar.progress = (temp + 15f).roundToInt().coerceIn(0, 50)
         weatherSpinner.setSelection(if (enabled) TestSettings.weather(p).ordinal else 0)
+        windBar.progress = (if (enabled) TestSettings.wind(p) else TestSettings.DEFAULT_WIND).roundToInt()
         updatingUi = false
         onSettingsChanged()
     }
@@ -193,6 +199,8 @@ class TestActivity : Activity() {
         state.timeOverrideMs = if (followNow) -1L else selected
         state.temperatureC = tempBar.progress - 15f
         state.weather = Weather.fromOrdinal(weatherSpinner.selectedItemPosition)
+        state.windKmh = windBar.progress.toFloat()
+        windLabel.text = "Rüzgâr: ${windBar.progress} km/sa"
 
         timeLabel.text = "Saat: " + hourFmt.format(Date(selected)) + if (followNow) "  (şimdi)" else ""
         dateLabel.text = "Tarih: " + dateFmt.format(Date(selected))
@@ -201,12 +209,11 @@ class TestActivity : Activity() {
             state.temperatureC < 12f -> "  (soğuk tonlar)"
             else -> ""
         }
-        weatherBadge.text = if (state.weather == Weather.CLEAR) "Açık"
-            else "${state.weather.label} (efektler 4. aşamada)"
+        weatherBadge.text = state.weather.label
         updateInfo()
 
         TestSettings.save(this, applyBox.isChecked, state.timeOverrideMs,
-            state.temperatureC, state.weather)
+            state.temperatureC, state.weather, state.windKmh)
     }
 
     private fun selectedTimeMs(): Long {

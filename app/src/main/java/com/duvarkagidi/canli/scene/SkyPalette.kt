@@ -21,11 +21,17 @@ class SkyPalette {
     var coldness = 0f; private set
     /** Kırağı yoğunluğu 0..1 (3°C altında başlar) */
     var frost = 0f; private set
+    /** Sis yoğunluğu 0..1 (uzaktaki her şeyi puslandırır) */
+    var fog = 0f; private set
     /** Güneş diskinin rengi (alçakta turuncu, yüksekte beyazımsı sarı) */
     var sunColor = 0; private set
 
-    /** moonLight: ayın gökte olup aydınlatma gücü (0..1). */
-    fun compute(sunAltDeg: Float, temperatureC: Float, moonLight: Float) {
+    /**
+     * moonLight: ayın gökte olup aydınlatma gücü (0..1).
+     * overcast: kapalılık (gökyüzünü griye çeker, ışığı kısar). fog: sis.
+     */
+    fun compute(sunAltDeg: Float, temperatureC: Float, moonLight: Float, overcast: Float, fog: Float) {
+        this.fog = fog
         coldness = clamp01((12f - temperatureC) / 22f)          // 12°C → 0, -10°C → 1
         frost = clamp01((3f - temperatureC) / 6f)               // 3°C → 0, -3°C → 1
 
@@ -38,13 +44,31 @@ class SkyPalette {
         light = coolTint(lit, coldness)
         sunColor = sample(SUN, sunAltDeg)
 
+        if (overcast > 0.001f) {
+            // Kapalı hava: gökyüzü griye döner ve kararır, ışık yumuşar
+            val dark = 1f - overcast * 0.28f
+            skyTop = lerpColor(skyTop, gray(skyTop, dark * 0.95f), overcast * 0.85f)
+            skyMid = lerpColor(skyMid, gray(skyMid, dark), overcast * 0.85f)
+            skyHorizon = lerpColor(skyHorizon, gray(skyHorizon, dark * 1.02f), overcast * 0.8f)
+            light = lerpColor(light, gray(light, 0.78f), overcast * 0.7f)
+            starAlpha *= 1f - overcast
+        }
+        if (fog > 0.001f) {
+            // Sis: ufuk ve gökyüzünün alt kısmı açık griye
+            skyHorizon = lerpColor(skyHorizon, gray(skyHorizon, 1.08f), fog * 0.6f)
+            skyMid = lerpColor(skyMid, gray(skyMid, 1.04f), fog * 0.45f)
+            starAlpha *= 1f - fog * 0.8f
+        }
+
         starAlpha = clamp01((-sunAltDeg - 5f) / 9f)
     }
 
     /** Taban rengi ışıkla aydınlat, sonra uzaklık puslanmasıyla gökyüzüne karıştır. */
     fun shade(base: Int, haze: Float): Int {
         val lit = multiply(base, light)
-        return lerpColor(lit, skyHorizon, haze)
+        // Sis uzaktakileri daha çok örter, ön planı biraz
+        val h = if (fog > 0f) haze + (1f - haze) * fog * (0.3f + haze * 1.2f).coerceAtMost(0.85f) else haze
+        return lerpColor(lit, skyHorizon, h)
     }
 
     private fun sample(keys: IntArray, alt: Float): Int {
@@ -136,6 +160,13 @@ class SkyPalette {
             val tg = (g * 0.94f + 6).toInt().coerceAtMost(255)
             val tb = (b * 1.08f + 22).toInt().coerceAtMost(255)
             return lerpColor(c, Color.argb(Color.alpha(c), tr, tg, tb), amount * 0.55f)
+        }
+
+        /** Rengin parlaklığını koruyarak hafif mavimsi griye çevir. */
+        fun gray(c: Int, k: Float): Int {
+            val l = (Color.red(c) * 0.3f + Color.green(c) * 0.59f + Color.blue(c) * 0.11f) * k
+            return Color.argb(Color.alpha(c), (l * 0.96f).toInt().coerceIn(0, 255),
+                (l * 0.99f).toInt().coerceIn(0, 255), (l * 1.05f).toInt().coerceIn(0, 255))
         }
 
         fun withAlpha(c: Int, a: Float): Int =

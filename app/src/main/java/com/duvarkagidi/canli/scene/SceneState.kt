@@ -15,6 +15,9 @@ class SceneState {
     /** Hava durumu (gerçek veri 5. aşamada). */
     @Volatile var weather = Weather.CLEAR
 
+    /** Rüzgâr hızı (km/sa); bulutların ve ağaçların hareketini belirler. */
+    @Volatile var windKmh = 10f
+
     /** Sabit bir zamanı göstermek için (test ekranı). -1 = gerçek zaman. */
     @Volatile var timeOverrideMs = -1L
 

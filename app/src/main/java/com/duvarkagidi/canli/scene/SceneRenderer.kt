@@ -10,18 +10,25 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.duvarkagidi.canli.astro.SunCalc
+import com.duvarkagidi.canli.scene.effects.CloudLayer
+import com.duvarkagidi.canli.scene.effects.FogLayer
+import com.duvarkagidi.canli.scene.effects.Precipitation
+import com.duvarkagidi.canli.scene.effects.SkyEvents
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.clamp01
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.multiply
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.pow
+import kotlin.math.sin
 
 /**
  * Katmanları arkadan öne çizer:
  * gökyüzü, yıldızlar, ay, güneş, uzak dağlar, orta dağlar, göl (yansımalarla),
- * kıyı tepeleri, zemin, ağaçlar, ev, ön plan.
+ * kıyı tepeleri, zemin, ağaçlar, ev, ön plan; en önde yağış.
+ * Hava efektleri effects/ altındaki sınıflarda, geçişler WeatherBlend'de.
  *
  * draw() içinde nesne oluşturulmaz. Gradyanlar yalnızca renkleri
  * değiştiğinde (gerçek zamanda birkaç saniyede bir) yeniden kurulur.
@@ -30,7 +37,18 @@ class SceneRenderer(private val state: SceneState) {
     private val land = Landscape()
     private val astro = SunCalc()
     private val pal = SkyPalette()
+    private val blend = WeatherBlend()
+    private val clouds = CloudLayer()
+    private val fogLayer = FogLayer()
+    private val precip = Precipitation()
+    private val events = SkyEvents()
     private var ready = false
+
+    // Zaman
+    private var lastUptime = -1L
+    private var t = 0f          // animasyon saati (sn)
+    private var snowCover = 0f  // kar yağdıkça yavaşça beyazlaşan zemin
+    private var lastShaderMs = 0L
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -63,52 +81,83 @@ class SceneRenderer(private val state: SceneState) {
         scrimBottom.shader = LinearGradient(0f, hh * 0.80f, 0f, hh,
             0x00000000, 0x66000000, Shader.TileMode.CLAMP)
         buildGlows()
+        clouds.build(land)
+        fogLayer.build(land)
+        precip.build(land)
         lastSky0 = 0; lastSky1 = 0; lastSky2 = 0
         ready = true
     }
 
-    fun draw(canvas: Canvas, @Suppress("UNUSED_PARAMETER") uptimeMs: Long) {
+    fun draw(canvas: Canvas, uptimeMs: Long) {
         if (!ready) return
+        // Kare süresi (uzun aralardan sonra sıçrama olmasın diye sınırlı)
+        val dt = if (lastUptime < 0) 0f else ((uptimeMs - lastUptime) / 1000f).coerceIn(0f, 0.1f)
+        lastUptime = uptimeMs
+        t = (uptimeMs % 3_600_000L) / 1000f
+
+        blend.update(state.weather, state.windKmh, dt)
         astro.update(state.currentTimeMs(), state.latitude, state.longitude)
         val sunAlt = Math.toDegrees(astro.sunAltitude).toFloat()
         val moonAlt = Math.toDegrees(astro.moonAltitude).toFloat()
-        val moonLight = clamp01(moonAlt / 10f) * astro.moonFraction.toFloat()
-        pal.compute(sunAlt, state.temperatureC, moonLight)
-        updateShaders()
+        val overcast = blend.overcast
+        val moonLight = clamp01(moonAlt / 10f) * astro.moonFraction.toFloat() * (1f - overcast)
+        pal.compute(sunAlt, state.temperatureC, moonLight, overcast, blend.fog)
+        updateShaders(uptimeMs)
+
+        // Animasyonları ilerlet
+        val windPx = land.minDim * (0.003f + blend.wind * 0.0006f)
+        clouds.update(dt, windPx)
+        fogLayer.update(dt, windPx)
+        precip.update(dt, t, blend.rain, blend.snow, blend.wind)
+        val clearNight = pal.starAlpha > 0.5f && blend.cloudCover < 0.3f
+        events.update(dt, blend.storm, clearNight, land)
+        snowCover = if (dt == 0f) blend.snow else snowCover + (blend.snow - snowCover) * (1f - exp(-dt / 12f))
 
         val w = land.width
         val h = land.height
+        val skyVis = 1f - overcast * 0.92f
 
         // Gökyüzü
         canvas.drawRect(0f, 0f, w, h, skyPaint)
         drawStars(canvas)
-        if (moonAlt > -3f) drawMoon(canvas, moonAlt)
-        if (sunAlt > -4f) drawSun(canvas, sunAlt)
+        events.drawShootingStar(canvas, land, pal.starAlpha)
+        if (moonAlt > -3f) drawMoon(canvas, moonAlt, skyVis)
+        if (sunAlt > -4f) drawSun(canvas, sunAlt, skyVis)
+        clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = true)
+        clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = false)
+        events.drawSkyFlash(canvas, land)
 
         // Dağlar
+        val fogColor = lerpColor(pal.skyHorizon, multiply(FOG, pal.light), 0.5f)
         fill.color = pal.shade(FAR, 0.45f)
         canvas.drawPath(land.farMountains, fill)
+        fogLayer.draw(canvas, 0, blend.fog, fogColor, uptimeMs)
         fill.color = pal.shade(MID, 0.25f)
         canvas.drawPath(land.midMountains, fill)
 
-        drawLake(canvas, sunAlt, moonAlt)
+        drawLake(canvas, sunAlt, moonAlt, skyVis)
+        fogLayer.draw(canvas, 1, blend.fog, fogColor, uptimeMs)
 
-        val frost = pal.frost
+        val frost = maxOf(pal.frost, snowCover * 0.85f)
         val frostColor = multiply(FROST, pal.light)
         val frostStroke = land.minDim * 0.005f
+        val sway = 0.010f + blend.wind * 0.0009f
+        val lean = blend.wind * 0.0005f
 
         // Kıyı tepeleri ve üstlerindeki uzak ağaçlar
         fill.color = pal.shade(HILL, 0.12f)
         canvas.drawPath(land.hills, fill)
         if (frost > 0f) drawFrostOver(canvas, land.hills, land.hillRidge, frostColor, frost, frostStroke)
-        drawTrees(canvas, 0, pal.shade(HILL_TREE, 0.12f), pal.shade(HILL_TREE, 0.12f), frostColor, frost * 0.7f)
+        drawTrees(canvas, 0, pal.shade(HILL_TREE, 0.12f), pal.shade(HILL_TREE, 0.12f), frostColor, frost * 0.7f,
+            sway * 0.4f, lean * 0.5f)
 
         // Zemin, kıyı ağaçları, ev
         fill.color = pal.shade(GROUND, 0f)
         canvas.drawPath(land.ground, fill)
         if (frost > 0f) drawFrostOver(canvas, land.ground, land.groundRidge, frostColor, frost, frostStroke)
-        drawTrees(canvas, 1, pal.shade(TREE, 0.04f), pal.shade(TRUNK, 0.04f), frostColor, frost)
+        drawTrees(canvas, 1, pal.shade(TREE, 0.04f), pal.shade(TRUNK, 0.04f), frostColor, frost, sway, lean)
         drawHouse(canvas, sunAlt, frostColor, frost)
+        fogLayer.draw(canvas, 2, blend.fog, fogColor, uptimeMs)
 
         // Ön plan
         fill.color = pal.shade(FRONT_GROUND, 0f)
@@ -117,7 +166,12 @@ class SceneRenderer(private val state: SceneState) {
             fill.color = withAlpha(frostColor, frost * 0.22f)
             canvas.drawPath(land.frontGround, fill)
         }
-        drawTrees(canvas, 2, pal.shade(FRONT_TREE, 0f), pal.shade(TRUNK, 0f), frostColor, frost)
+        drawTrees(canvas, 2, pal.shade(FRONT_TREE, 0f), pal.shade(TRUNK, 0f), frostColor, frost, sway * 0.8f, lean)
+
+        // Yağış en önde
+        precip.drawRain(canvas, lerpColor(multiply(RAIN, pal.light), pal.skyHorizon, 0.2f), blend.rain)
+        precip.drawSnow(canvas, lerpColor(multiply(SNOW, pal.light), SNOW, 0.25f), blend.snow)
+        events.drawScreenFlash(canvas, land)
 
         // Saat ve ikonlar okunabilsin diye üstte ve altta hafif koyulaştırma
         canvas.drawRect(0f, 0f, w, h * 0.14f, scrimTop)
@@ -155,9 +209,12 @@ class SceneRenderer(private val state: SceneState) {
     private var groundGlowY = 0f
     private var groundGlowR = 0f
 
-    private fun updateShaders() {
+    /** Gradyanları yalnızca renk değişince kur; geçişlerde en fazla saniyede 10 kez. */
+    private fun updateShaders(nowMs: Long) {
         val c0 = pal.skyTop; val c1 = pal.skyMid; val c2 = pal.skyHorizon
         if (c0 == lastSky0 && c1 == lastSky1 && c2 == lastSky2) return
+        if (lastSky0 != 0 && nowMs - lastShaderMs < 100) return
+        lastShaderMs = nowMs
         lastSky0 = c0; lastSky1 = c1; lastSky2 = c2
         skyColors[0] = c0; skyColors[1] = c1; skyColors[2] = c2
         skyPaint.shader = LinearGradient(0f, 0f, 0f, land.horizonY,
@@ -188,27 +245,28 @@ class SceneRenderer(private val state: SceneState) {
         val a = pal.starAlpha
         if (a < 0.01f) return
         for (i in 0 until land.starCount) {
-            fill.color = withAlpha(STAR, a * land.starB[i])
+            val tw = 0.72f + 0.28f * sin(t * land.starSpeed[i] + land.starPhase[i])
+            fill.color = withAlpha(STAR, a * land.starB[i] * tw)
             canvas.drawCircle(land.starX[i], land.starY[i], land.starR[i], fill)
         }
     }
 
-    private fun drawSun(canvas: Canvas, sunAlt: Float) {
+    private fun drawSun(canvas: Canvas, sunAlt: Float, vis: Float) {
         placeBody(astro.sunAzimuth, sunAlt)
         val r = land.minDim * 0.045f
         val c = pal.sunColor
-        fill.color = withAlpha(c, 0.08f); canvas.drawCircle(bodyX, bodyY, r * 3.6f, fill)
-        fill.color = withAlpha(c, 0.14f); canvas.drawCircle(bodyX, bodyY, r * 2.3f, fill)
-        fill.color = withAlpha(c, 0.28f); canvas.drawCircle(bodyX, bodyY, r * 1.45f, fill)
-        fill.color = c; canvas.drawCircle(bodyX, bodyY, r, fill)
+        fill.color = withAlpha(c, 0.08f * vis); canvas.drawCircle(bodyX, bodyY, r * 3.6f, fill)
+        fill.color = withAlpha(c, 0.14f * vis); canvas.drawCircle(bodyX, bodyY, r * 2.3f, fill)
+        fill.color = withAlpha(c, 0.28f * vis); canvas.drawCircle(bodyX, bodyY, r * 1.45f, fill)
+        fill.color = withAlpha(c, vis); canvas.drawCircle(bodyX, bodyY, r, fill)
     }
 
-    private fun drawMoon(canvas: Canvas, moonAlt: Float) {
+    private fun drawMoon(canvas: Canvas, moonAlt: Float, skyVis: Float) {
         placeBody(astro.moonAzimuth, moonAlt)
         val r = land.minDim * 0.034f
         val day = pal.daylight
-        val vis = 1f - day * 0.6f
-        val night = 1f - day
+        val vis = (1f - day * 0.6f) * skyVis
+        val night = (1f - day) * skyVis
 
         fill.color = withAlpha(MOON_GLOW, 0.10f * night * astro.moonFraction.toFloat())
         canvas.drawCircle(bodyX, bodyY, r * 2.8f, fill)
@@ -241,33 +299,58 @@ class SceneRenderer(private val state: SceneState) {
         canvas.restore()
     }
 
-    private fun drawLake(canvas: Canvas, sunAlt: Float, moonAlt: Float) {
+    private fun drawLake(canvas: Canvas, sunAlt: Float, moonAlt: Float, skyVis: Float) {
         val w = land.width
         val top = land.horizonY
         val bottom = land.lakeBottom
         canvas.drawRect(0f, top, w, bottom, lakePaint)
 
-        // Dağ ve tepe yansımaları
-        canvas.save()
-        canvas.clipRect(0f, top, w, bottom)
-        canvas.scale(1f, -1f, 0f, top)
-        fill.color = withAlpha(pal.shade(FAR, 0.45f), 0.40f)
-        canvas.drawPath(land.farMountains, fill)
-        fill.color = withAlpha(pal.shade(MID, 0.25f), 0.50f)
-        canvas.drawPath(land.midMountains, fill)
-        fill.color = withAlpha(pal.shade(HILL, 0.12f), 0.60f)
-        canvas.drawPath(land.hills, fill)
-        canvas.restore()
+        // Dağ ve tepe yansımaları: yatay şeritler halinde hafifçe kayarak dalgalanır
+        val farC = withAlpha(pal.shade(FAR, 0.45f), 0.40f)
+        val midC = withAlpha(pal.shade(MID, 0.25f), 0.50f)
+        val hillC = withAlpha(pal.shade(HILL, 0.12f), 0.60f)
+        val amp = land.minDim * (0.0018f + blend.wind * 0.00012f + blend.rain * 0.003f)
+        val stripH = (bottom - top) / STRIPS
+        for (k in 0 until STRIPS) {
+            val y0 = top + k * stripH
+            val depth = (k + 0.5f) / STRIPS
+            val dx = sin(t * (1.1f + depth * 0.6f) + k * 0.9f) * amp * (0.4f + depth)
+            canvas.save()
+            canvas.clipRect(0f, y0, w, y0 + stripH + 1f)
+            canvas.translate(dx, 0f)
+            canvas.scale(1f, -1f, 0f, top)
+            fill.color = farC; canvas.drawPath(land.farMountains, fill)
+            fill.color = midC; canvas.drawPath(land.midMountains, fill)
+            fill.color = hillC; canvas.drawPath(land.hills, fill)
+            canvas.restore()
+        }
+
+        // Suyun üstünde kayan ince ışık çizgileri
+        val lineC = withAlpha(pal.skyHorizon, 0.16f)
+        val lh = (land.height * 0.0012f).coerceAtLeast(1f)
+        fill.color = lineC
+        for (k in 0 until 6) {
+            val y = top + (bottom - top) * (0.12f + 0.15f * k)
+            val len = w * (0.12f + 0.05f * (k % 3))
+            val span = w + len
+            val x = ((t * w * (0.010f + 0.004f * k) + k * w * 0.37f) % span) - len
+            canvas.drawRect(x, y, x + len, y + lh, fill)
+            val x2 = ((x + span * 0.5f) % span) - len * 0.3f
+            canvas.drawRect(x2, y + lh * 3f, x2 + len * 0.6f, y + lh * 4f, fill)
+        }
 
         // Güneş ya da ay ışığının sudaki izi
         if (sunAlt > -1f) {
             placeBody(astro.sunAzimuth, sunAlt)
-            drawGlints(canvas, pal.sunColor, 0.35f * clamp01((sunAlt + 1f) / 3f), land.minDim * 0.05f)
+            drawGlints(canvas, pal.sunColor, 0.35f * clamp01((sunAlt + 1f) / 3f) * skyVis, land.minDim * 0.05f)
         } else if (moonAlt > 0f && pal.daylight < 0.5f) {
             placeBody(astro.moonAzimuth, moonAlt)
-            drawGlints(canvas, MOON_LIT, 0.22f * astro.moonFraction.toFloat() * (1f - pal.daylight * 2f),
+            drawGlints(canvas, MOON_LIT, 0.22f * astro.moonFraction.toFloat() * (1f - pal.daylight * 2f) * skyVis,
                 land.minDim * 0.035f)
         }
+
+        // Yağmur halkaları
+        precip.drawRipples(canvas, multiply(RIPPLE, pal.light))
 
         // Ufukta ince parlak su çizgisi
         fill.color = withAlpha(pal.skyHorizon, 0.55f)
@@ -281,8 +364,8 @@ class SceneRenderer(private val state: SceneState) {
         val th = (span * 0.025f).coerceAtLeast(2f)
         for (j in 0 until 7) {
             val y = top + span * (0.06f + 0.13f * j)
-            val half = r * (0.6f + 0.25f * j)
-            fill.color = withAlpha(color, alpha * (1f - j / 9f))
+            val half = r * (0.6f + 0.25f * j) * (0.8f + 0.2f * sin(t * 2.7f + j * 1.7f))
+            fill.color = withAlpha(color, alpha * (1f - j / 9f) * (0.75f + 0.25f * sin(t * 2.1f + j)))
             canvas.drawOval(bodyX - half, y - th, bodyX + half, y + th, fill)
         }
     }
@@ -295,7 +378,10 @@ class SceneRenderer(private val state: SceneState) {
         canvas.drawPath(ridge, stroke)
     }
 
-    private fun drawTrees(canvas: Canvas, layer: Int, crown: Int, trunk: Int, frostColor: Int, frost: Float) {
+    private fun drawTrees(
+        canvas: Canvas, layer: Int, crown: Int, trunk: Int, frostColor: Int, frost: Float,
+        sway: Float, lean: Float
+    ) {
         val frostFill = withAlpha(frostColor, frost * 0.85f)
         for (i in 0 until land.treeCount) {
             if (land.treeLayer[i] != layer) continue
@@ -303,6 +389,10 @@ class SceneRenderer(private val state: SceneState) {
             canvas.save()
             canvas.translate(land.treeX[i], land.treeBase[i])
             canvas.scale(s, s)
+            // Hafif sallanma: taban sabit, tepe rüzgârla salınır (y yukarı negatif)
+            val ph = land.treeX[i] * 0.013f + i * 0.7f
+            val k = sin(t * (1.0f + (i % 5) * 0.08f) + ph) * sway + lean
+            canvas.skew(-k, 0f)
             fill.color = trunk
             canvas.drawPath(land.pineTrunk, fill)
             fill.color = crown
@@ -377,6 +467,11 @@ class SceneRenderer(private val state: SceneState) {
         val WINDOW_DARK = 0xFF34404E.toInt()
         val WINDOW_LIT = 0xFFFFC870.toInt()
         val FROST = 0xFFEAF3FF.toInt()
+        val FOG = 0xFFD9DEE4.toInt()
+        val RAIN = 0xFFC8D4E2.toInt()
+        val SNOW = 0xFFF8FBFF.toInt()
+        val RIPPLE = 0xFFDCE6F0.toInt()
+        const val STRIPS = 10
         val STAR = 0xFFF4F6FF.toInt()
         val MOON_LIT = 0xFFF3EEDC.toInt()
         val MOON_DARK = 0xFF8C98B8.toInt()
