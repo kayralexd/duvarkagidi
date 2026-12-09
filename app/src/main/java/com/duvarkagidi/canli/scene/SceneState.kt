@@ -1,0 +1,20 @@
+package com.duvarkagidi.canli.scene
+
+/**
+ * Sahneyi belirleyen girdiler. Şimdilik sabit varsayılanlar;
+ * 3. aşamada test ekranı, 5. aşamada gerçek hava verisi bunları değiştirecek.
+ */
+class SceneState {
+    /** Varsayılan konum: İstanbul (şehir seçimi 5. aşamada gelecek). */
+    @Volatile var latitude = 41.01
+    @Volatile var longitude = 28.98
+
+    /** Hava sıcaklığı (°C). Veri gelene kadar ılık kabul edilir. */
+    @Volatile var temperatureC = 15f
+
+    /** Sabit bir zamanı göstermek için (test ekranı). -1 = gerçek zaman. */
+    @Volatile var timeOverrideMs = -1L
+
+    fun currentTimeMs(): Long =
+        if (timeOverrideMs >= 0) timeOverrideMs else System.currentTimeMillis()
+}

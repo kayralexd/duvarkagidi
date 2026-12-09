@@ -5,6 +5,8 @@ import android.os.HandlerThread
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
+import com.duvarkagidi.canli.scene.SceneRenderer
+import com.duvarkagidi.canli.scene.SceneState
 
 /**
  * Canlı duvar kâğıdı servisi. Çizim döngüsünü yönetir:
@@ -15,7 +17,7 @@ class SceneWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = SceneEngine()
 
     inner class SceneEngine : Engine() {
-        private val renderer = SceneRenderer()
+        private val renderer = SceneRenderer(SceneState())
         private val thread = HandlerThread("SceneRender").apply { start() }
         private val handler = Handler(thread.looper)
         private var visible = false

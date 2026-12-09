@@ -11,8 +11,8 @@ android {
         applicationId = "com.duvarkagidi.canli"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1-asama1"
+        versionCode = 2
+        versionName = "0.2-asama2"
     }
 
     signingConfigs {

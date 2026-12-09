@@ -19,6 +19,13 @@ Sade, katmanlı, düz renkli illüstrasyon. Dikey ekran.
 - Güneş gerçek konumuna göre yay çizsin; gece ay çıksın.
 - Dağlar, ağaçlar ve su da ışığa göre renk değiştirsin.
 - Üstteki saat ve alttaki ikonlar okunabilir kalsın.
+- Ev, göl ve dağlar ana ekran ikonlarının arkasında kaybolmasın; güneş ve ay ekranın üst yarısında görünsün.
+- Tablet yan çevrilince (yatay ekran) de manzara düzgün dursun.
+
+## Sıcaklık
+- Sıcaklık görünüme yansısın: hava soğudukça renkler daha soğuk ve mavimsi olsun.
+- 3°C altında yerde ve ağaçlarda hafif kırağı görünsün.
+- Kar yalnızca gerçekten kar yağıyorsa yağsın (sadece soğuk diye kar yağmasın).
 
 ## Animasyonlar
 - Bulutlar rüzgâr hızına göre kaysın, ağaçlar hafif sallansın.
