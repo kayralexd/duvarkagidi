@@ -12,6 +12,9 @@ class SceneState {
     /** Hava sıcaklığı (°C). Veri gelene kadar ılık kabul edilir. */
     @Volatile var temperatureC = 15f
 
+    /** Hava durumu (gerçek veri 5. aşamada). */
+    @Volatile var weather = Weather.CLEAR
+
     /** Sabit bir zamanı göstermek için (test ekranı). -1 = gerçek zaman. */
     @Volatile var timeOverrideMs = -1L
 

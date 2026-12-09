@@ -17,6 +17,11 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".ui.TestActivity"
+            android:exported="false"
+            android:label="Test ekranı" />
+
         <service
             android:name=".SceneWallpaperService"
             android:exported="true"

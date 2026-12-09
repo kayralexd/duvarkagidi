@@ -6,10 +6,13 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import com.duvarkagidi.canli.settings.TestSettings
+import com.duvarkagidi.canli.ui.TestActivity
 
 /** Açılış ekranı: duvar kâğıdını ayarlama düğmesi. */
 class MainActivity : Activity() {
@@ -33,7 +36,25 @@ class MainActivity : Activity() {
             setText(R.string.set_wallpaper)
             setOnClickListener { openWallpaperPicker() }
         })
+        layout.addView(Button(this).apply {
+            text = "Test ekranı"
+            setOnClickListener { startActivity(Intent(this@MainActivity, TestActivity::class.java)) }
+        })
+        testNote = TextView(this).apply {
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setPadding(0, pad, 0, 0)
+            text = "Test modu açık: duvar kâğıdı test ekranındaki ayarları gösteriyor."
+        }
+        layout.addView(testNote)
         setContentView(layout)
+    }
+
+    private lateinit var testNote: TextView
+
+    override fun onResume() {
+        super.onResume()
+        testNote.visibility = if (TestSettings.isEnabled(this)) View.VISIBLE else View.GONE
     }
 
     private fun openWallpaperPicker() {

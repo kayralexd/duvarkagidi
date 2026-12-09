@@ -1,5 +1,6 @@
 package com.duvarkagidi.canli
 
+import android.content.SharedPreferences
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -7,6 +8,7 @@ import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.duvarkagidi.canli.scene.SceneRenderer
 import com.duvarkagidi.canli.scene.SceneState
+import com.duvarkagidi.canli.settings.TestSettings
 
 /**
  * Canlı duvar kâğıdı servisi. Çizim döngüsünü yönetir:
@@ -17,7 +19,13 @@ class SceneWallpaperService : WallpaperService() {
     override fun onCreateEngine(): Engine = SceneEngine()
 
     inner class SceneEngine : Engine() {
-        private val renderer = SceneRenderer(SceneState())
+        private val state = SceneState()
+        private val renderer = SceneRenderer(state)
+        private val prefs = TestSettings.prefs(this@SceneWallpaperService)
+        // Test ekranındaki değişiklikleri anında uygula (güçlü referans gerekli)
+        private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
+            TestSettings.applyTo(p, state)
+        }
         private val thread = HandlerThread("SceneRender").apply { start() }
         private val handler = Handler(thread.looper)
         private var visible = false
@@ -32,6 +40,12 @@ class SceneWallpaperService : WallpaperService() {
                     handler.postDelayed(this, (FRAME_MS - elapsed).coerceAtLeast(1L))
                 }
             }
+        }
+
+        override fun onCreate(surfaceHolder: SurfaceHolder) {
+            super.onCreate(surfaceHolder)
+            TestSettings.applyTo(prefs, state)
+            prefs.registerOnSharedPreferenceChangeListener(prefsListener)
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -54,6 +68,7 @@ class SceneWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
+            prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
             stopLoop()
             thread.quitSafely()
         }

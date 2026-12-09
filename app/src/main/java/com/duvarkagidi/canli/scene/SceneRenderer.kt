@@ -3,8 +3,10 @@ package com.duvarkagidi.canli.scene
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.duvarkagidi.canli.astro.SunCalc
@@ -40,6 +42,8 @@ class SceneRenderer(private val state: SceneState) {
     private val lakePaint = Paint()
     private val scrimTop = Paint()
     private val scrimBottom = Paint()
+    private val windowGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val groundGlow = Paint(Paint.ANTI_ALIAS_FLAG)
 
     private val moonPath = Path()
     private val moonRect = RectF()
@@ -58,6 +62,7 @@ class SceneRenderer(private val state: SceneState) {
             0x55000000, 0x00000000, Shader.TileMode.CLAMP)
         scrimBottom.shader = LinearGradient(0f, hh * 0.80f, 0f, hh,
             0x00000000, 0x66000000, Shader.TileMode.CLAMP)
+        buildGlows()
         lastSky0 = 0; lastSky1 = 0; lastSky2 = 0
         ready = true
     }
@@ -118,6 +123,37 @@ class SceneRenderer(private val state: SceneState) {
         canvas.drawRect(0f, 0f, w, h * 0.14f, scrimTop)
         canvas.drawRect(0f, h * 0.80f, w, h, scrimBottom)
     }
+
+    /** Pencere ve zemin ışığı: merkezden kenara doğru sıfıra inen yumuşak parıltı. */
+    private fun buildGlows() {
+        val win = land.houseWindow
+        val s = land.houseSize
+        val glowStops = floatArrayOf(0f, 0.18f, 0.42f, 0.7f, 1f)
+        windowGlow.shader = RadialGradient(win.centerX(), win.centerY(), s * 0.85f,
+            intArrayOf(
+                withAlpha(WINDOW_LIT, 0.55f), withAlpha(WINDOW_LIT, 0.32f),
+                withAlpha(WINDOW_LIT, 0.13f), withAlpha(WINDOW_LIT, 0.04f),
+                withAlpha(WINDOW_LIT, 0f)
+            ), glowStops, Shader.TileMode.CLAMP)
+
+        // Zemindeki ışık: yatayda basık bir elips
+        val gx = land.houseX + s * 0.2f
+        val gy = land.houseBase + s * 0.04f
+        val gr = s * 1.4f
+        groundGlow.shader = RadialGradient(gx, gy, gr,
+            intArrayOf(
+                withAlpha(WINDOW_LIT, 0.30f), withAlpha(WINDOW_LIT, 0.16f),
+                withAlpha(WINDOW_LIT, 0.06f), withAlpha(WINDOW_LIT, 0.015f),
+                withAlpha(WINDOW_LIT, 0f)
+            ), glowStops, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(1f, 0.22f, gx, gy) })
+        }
+        groundGlowX = gx; groundGlowY = gy; groundGlowR = gr
+    }
+
+    private var groundGlowX = 0f
+    private var groundGlowY = 0f
+    private var groundGlowR = 0f
 
     private fun updateShaders() {
         val c0 = pal.skyTop; val c1 = pal.skyMid; val c2 = pal.skyHorizon
@@ -286,10 +322,10 @@ class SceneRenderer(private val state: SceneState) {
         val win = land.houseWindow
 
         if (lit > 0f) {
-            // Zemine düşen sıcak ışık
-            fill.color = withAlpha(WINDOW_LIT, 0.10f * lit)
-            canvas.drawOval(land.houseX - s * 0.9f, land.houseBase - s * 0.08f,
-                land.houseX + s * 1.3f, land.houseBase + s * 0.22f, fill)
+            // Zemine düşen sıcak ışık (kenarlara doğru yumuşakça söner)
+            groundGlow.alpha = (lit * 255).toInt()
+            canvas.drawRect(groundGlowX - groundGlowR, groundGlowY - groundGlowR * 0.22f,
+                groundGlowX + groundGlowR, groundGlowY + groundGlowR * 0.22f, groundGlow)
         }
         fill.color = pal.shade(CHIMNEY, 0.03f); canvas.drawRect(land.houseChimney, fill)
         fill.color = pal.shade(WALL, 0.03f); canvas.drawRect(land.houseBody, fill)
@@ -301,15 +337,16 @@ class SceneRenderer(private val state: SceneState) {
         fill.color = pal.shade(DOOR, 0.03f); canvas.drawRect(land.houseDoor, fill)
         fill.color = lerpColor(pal.shade(WINDOW_DARK, 0.03f), WINDOW_LIT, lit)
         canvas.drawRect(win, fill)
-        if (lit > 0f) {
-            fill.color = withAlpha(WINDOW_LIT, 0.20f * lit)
-            canvas.drawCircle(win.centerX(), win.centerY(), s * 0.42f, fill)
-        }
         // Pencere kayıtı
         fill.color = pal.shade(WALL_DARK, 0.03f)
         val bar = s * 0.025f
         canvas.drawRect(win.centerX() - bar, win.top, win.centerX() + bar, win.bottom, fill)
         canvas.drawRect(win.left, win.centerY() - bar, win.right, win.centerY() + bar, fill)
+        if (lit > 0f) {
+            // Pencereden taşan yumuşak parıltı: keskin kenar yok
+            windowGlow.alpha = (lit * 255).toInt()
+            canvas.drawCircle(win.centerX(), win.centerY(), s * 0.85f, windowGlow)
+        }
     }
 
     private companion object {
