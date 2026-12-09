@@ -32,15 +32,22 @@ class CloudLayer {
         width = land.width
         for (s in 0 until SHAPES) buildShape(shapes[s], rnd)
         for (i in 0 until N) {
-            val f = i % 3 != 0
+            val extra = i >= BASE_N
+            val f = if (extra) i % 2 == 0 else i % 3 != 0
             far[i] = f
-            size[i] = land.minDim * (if (f) 0.20f + rnd.nextFloat() * 0.16f else 0.36f + rnd.nextFloat() * 0.24f)
-            val top = land.skyTopY * (if (f) 0.7f else 0.9f)
+            size[i] = land.minDim * when {
+                extra -> if (f) 0.38f + rnd.nextFloat() * 0.2f else 0.5f + rnd.nextFloat() * 0.3f
+                f -> 0.20f + rnd.nextFloat() * 0.16f
+                else -> 0.36f + rnd.nextFloat() * 0.24f
+            }
+            val top = if (extra) land.skyTopY * 0.35f else land.skyTopY * (if (f) 0.7f else 0.9f)
             val bottom = land.mountainTopY * (if (f) 0.92f else 1.0f)
             y[i] = top + (bottom - top) * rnd.nextFloat()
             x[i] = -0.2f * width + rnd.nextFloat() * 1.4f * width
-            // Eşikler dağınık: açık havada 1-2 bulut, kapalıda hepsi
-            threshold[i] = ((i + rnd.nextFloat() * 0.8f) / N) * 0.92f
+            // Eşikler: açık havada 1-2 bulut, parçalıda yarısı; ek büyük bulutlar
+            // yalnızca kapalı havada (örtü > 0.6) belirir ve gökyüzünü doldurur.
+            threshold[i] = if (extra) 0.6f + ((i - BASE_N) + rnd.nextFloat() * 0.8f) / (N - BASE_N) * 0.18f
+                else ((i + rnd.nextFloat() * 0.8f) / BASE_N) * 0.78f
             speed[i] = if (f) 0.5f + rnd.nextFloat() * 0.2f else 0.9f + rnd.nextFloat() * 0.3f
             shape[i] = rnd.nextInt(SHAPES)
         }
@@ -99,7 +106,8 @@ class CloudLayer {
     }
 
     private companion object {
-        const val N = 18
+        const val BASE_N = 18
+        const val N = 34
         const val SHAPES = 4
         val WHITE = 0xFFFFFFFF.toInt()
         val GRAY = 0xFF8E97A4.toInt()

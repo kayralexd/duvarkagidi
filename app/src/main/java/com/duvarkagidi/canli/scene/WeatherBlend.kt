@@ -24,8 +24,8 @@ class WeatherBlend {
         when (weather) {
             Weather.CLEAR -> {}
             Weather.PARTLY_CLOUDY -> { tc = 0.5f; to = 0.12f }
-            Weather.CLOUDY -> { tc = 0.95f; to = 0.7f }
-            Weather.RAIN -> { tc = 0.95f; to = 0.8f; tr = 0.7f }
+            Weather.CLOUDY -> { tc = 1f; to = 0.7f }
+            Weather.RAIN -> { tc = 1f; to = 0.8f; tr = 0.7f }
             Weather.STORM -> { tc = 1f; to = 1f; tr = 1f; tst = 1f }
             Weather.SNOW -> { tc = 0.9f; to = 0.6f; ts = 0.85f }
             Weather.FOG -> { tc = 0.35f; to = 0.45f; tf = 1f }

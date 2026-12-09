@@ -47,7 +47,8 @@ Her aşamanın sonunda APK ver ve onayımı bekle.
 3. **Test ekranı:** saat kaydırıcısı, hava durumu seçici, canlı önizleme.
 4. Hava efektleri ve animasyonlar.
 5. Gerçek hava verisi ve şehir seçimi.
-6. Pil ve performans iyileştirmesi, ikon, son rötuşlar.
+6. **Sahne seçimi:** mevcut doğa manzarasının yanına İstanbul Boğazı, New York ve Londra sahneleri. Hepsinde saat ve hava efektleri çalışsın; ayarlardan küçük önizlemeyle seçilebilsin. Önce yalnızca İstanbul yapılır, onaylanırsa New York ve Londra'ya geçilir.
+7. Pil ve performans iyileştirmesi, ikon, son rötuşlar.
 
 ## Çalışma şekli
 - Önce kısaca açıkla, sonra kodu yaz.

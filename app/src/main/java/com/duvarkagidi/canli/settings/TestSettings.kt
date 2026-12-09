@@ -7,7 +7,7 @@ import com.duvarkagidi.canli.scene.Weather
 
 /**
  * Test ekranının ayarları. "Duvar kâğıdında da göster" açıksa
- * duvar kâğıdı servisi bu değerleri kullanır.
+ * duvar kâğıdı servisi gerçek hava yerine bu değerleri kullanır.
  */
 object TestSettings {
     private const val PREFS = "test_settings"
@@ -40,18 +40,12 @@ object TestSettings {
             .apply()
     }
 
-    /** Ayarları duvar kâğıdının durumuna uygula (test kapalıysa varsayılanlara dön). */
-    fun applyTo(p: SharedPreferences, state: SceneState) {
-        if (p.getBoolean(K_ENABLED, false)) {
-            state.timeOverrideMs = timeMs(p)
-            state.temperatureC = temperature(p)
-            state.weather = weather(p)
-            state.windKmh = wind(p)
-        } else {
-            state.timeOverrideMs = -1L
-            state.temperatureC = DEFAULT_TEMP
-            state.weather = Weather.CLEAR
-            state.windKmh = DEFAULT_WIND
-        }
+    /** Test açıksa saat, sıcaklık, hava ve rüzgârı test değerleriyle değiştir. */
+    fun applyOverrides(p: SharedPreferences, state: SceneState) {
+        if (!p.getBoolean(K_ENABLED, false)) return
+        state.timeOverrideMs = timeMs(p)
+        state.temperatureC = temperature(p)
+        state.weather = weather(p)
+        state.windKmh = wind(p)
     }
 }

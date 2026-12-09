@@ -25,11 +25,13 @@ import android.widget.TextView
 import com.duvarkagidi.canli.astro.SunCalc
 import com.duvarkagidi.canli.scene.SceneState
 import com.duvarkagidi.canli.scene.Weather
+import com.duvarkagidi.canli.settings.AppSettings
 import com.duvarkagidi.canli.settings.TestSettings
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 import kotlin.math.roundToInt
 
 /**
@@ -41,8 +43,11 @@ class TestActivity : Activity() {
     private val sun = SunCalc()
     private val handler = Handler(Looper.getMainLooper())
     private val tr = Locale("tr", "TR")
-    private val hourFmt = SimpleDateFormat("HH:mm", tr)
-    private val dateFmt = SimpleDateFormat("d MMMM yyyy", tr)
+    private val appPrefs by lazy { AppSettings.prefs(this) }
+    /** Saatler seçili şehrin saat diliminde gösterilir */
+    private val cityTz: TimeZone by lazy { AppSettings.timeZone(appPrefs) }
+    private val hourFmt by lazy { SimpleDateFormat("HH:mm", tr).apply { timeZone = cityTz } }
+    private val dateFmt by lazy { SimpleDateFormat("d MMMM yyyy", tr).apply { timeZone = cityTz } }
 
     private lateinit var preview: PreviewView
     private lateinit var weatherBadge: TextView
@@ -61,10 +66,10 @@ class TestActivity : Activity() {
     /** Gerçek zamanı mı izliyoruz, yoksa kaydırıcıyla seçilmiş zamanı mı */
     private var followNow = true
     private var updatingUi = false
-    private val todayStart = Calendar.getInstance().apply {
+    private val todayStart by lazy { Calendar.getInstance(cityTz).apply {
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    }
+    } }
 
     private val ticker = object : Runnable {
         override fun run() {
@@ -77,6 +82,8 @@ class TestActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         title = "Test ekranı"
+        state.latitude = AppSettings.latitude(appPrefs)
+        state.longitude = AppSettings.longitude(appPrefs)
         val dp = resources.displayMetrics.density
         val pad = (16 * dp).toInt()
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -179,10 +186,26 @@ class TestActivity : Activity() {
         val t = if (enabled) TestSettings.timeMs(p) else -1L
         followNow = t < 0
         if (followNow) syncSlidersToNow() else setSlidersTo(t)
-        val temp = if (enabled) TestSettings.temperature(p) else TestSettings.DEFAULT_TEMP
+        // Test kapalıysa gerçek havadan başla (veri yoksa açık hava)
+        val real = AppSettings.hasWeather(appPrefs)
+        val temp = when {
+            enabled -> TestSettings.temperature(p)
+            real -> AppSettings.temperature(appPrefs)
+            else -> TestSettings.DEFAULT_TEMP
+        }
+        val weather = when {
+            enabled -> TestSettings.weather(p)
+            real -> AppSettings.weather(appPrefs)
+            else -> Weather.CLEAR
+        }
+        val wind = when {
+            enabled -> TestSettings.wind(p)
+            real -> AppSettings.wind(appPrefs)
+            else -> TestSettings.DEFAULT_WIND
+        }
         tempBar.progress = (temp + 15f).roundToInt().coerceIn(0, 50)
-        weatherSpinner.setSelection(if (enabled) TestSettings.weather(p).ordinal else 0)
-        windBar.progress = (if (enabled) TestSettings.wind(p) else TestSettings.DEFAULT_WIND).roundToInt()
+        weatherSpinner.setSelection(weather.ordinal)
+        windBar.progress = wind.roundToInt().coerceIn(0, 80)
         updatingUi = false
         onSettingsChanged()
     }
@@ -229,7 +252,7 @@ class TestActivity : Activity() {
     private fun setSlidersTo(ms: Long) {
         val was = updatingUi
         updatingUi = true
-        val c = Calendar.getInstance().apply { timeInMillis = ms }
+        val c = Calendar.getInstance(cityTz).apply { timeInMillis = ms }
         timeBar.progress = c.get(Calendar.HOUR_OF_DAY) * 60 + c.get(Calendar.MINUTE)
         val days = ((startOfDay(ms) - todayStart.timeInMillis) / 86_400_000.0).roundToInt()
         dateBar.progress = (days + 182).coerceIn(0, 364)
@@ -240,7 +263,7 @@ class TestActivity : Activity() {
         }
     }
 
-    private fun startOfDay(ms: Long): Long = Calendar.getInstance().apply {
+    private fun startOfDay(ms: Long): Long = Calendar.getInstance(cityTz).apply {
         timeInMillis = ms
         set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
@@ -263,7 +286,7 @@ class TestActivity : Activity() {
             in 0.72..0.78 -> "son dördün"
             else -> if (p < 1.0) "küçülen hilal" else "yeni ay"
         }
-        infoText.text = "Konum: İstanbul\n" +
+        infoText.text = "Konum: ${AppSettings.cityLabel(appPrefs)}\n" +
             "Güneş yüksekliği: ${"%.1f".format(tr, alt)}° (${skyName(alt)})\n" +
             "Gün doğumu $rise · Gün batımı $set\n" +
             "Ay: %${(sun.moonFraction * 100).roundToInt()} aydınlık, $phase"

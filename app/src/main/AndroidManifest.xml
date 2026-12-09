@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <uses-feature android:name="android.software.live_wallpaper" android:required="true" />
 
     <application
@@ -21,6 +23,11 @@
             android:name=".ui.TestActivity"
             android:exported="false"
             android:label="Test ekranı" />
+
+        <activity
+            android:name=".ui.CityActivity"
+            android:exported="false"
+            android:label="Şehir seç" />
 
         <service
             android:name=".SceneWallpaperService"

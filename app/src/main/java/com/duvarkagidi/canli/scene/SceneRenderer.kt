@@ -110,7 +110,7 @@ class SceneRenderer(private val state: SceneState) {
         fogLayer.update(dt, windPx)
         precip.update(dt, t, blend.rain, blend.snow, blend.wind)
         val clearNight = pal.starAlpha > 0.5f && blend.cloudCover < 0.3f
-        events.update(dt, blend.storm, clearNight, land)
+        events.update(dt, blend.storm, blend.rain, clearNight, land)
         snowCover = if (dt == 0f) blend.snow else snowCover + (blend.snow - snowCover) * (1f - exp(-dt / 12f))
 
         val w = land.width

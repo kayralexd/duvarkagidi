@@ -8,7 +8,10 @@ import android.service.wallpaper.WallpaperService
 import android.view.SurfaceHolder
 import com.duvarkagidi.canli.scene.SceneRenderer
 import com.duvarkagidi.canli.scene.SceneState
+import com.duvarkagidi.canli.settings.AppSettings
+import com.duvarkagidi.canli.settings.SceneConfig
 import com.duvarkagidi.canli.settings.TestSettings
+import com.duvarkagidi.canli.settings.WeatherUpdater
 
 /**
  * Canlı duvar kâğıdı servisi. Çizim döngüsünü yönetir:
@@ -21,10 +24,18 @@ class SceneWallpaperService : WallpaperService() {
     inner class SceneEngine : Engine() {
         private val state = SceneState()
         private val renderer = SceneRenderer(state)
-        private val prefs = TestSettings.prefs(this@SceneWallpaperService)
-        // Test ekranındaki değişiklikleri anında uygula (güçlü referans gerekli)
-        private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { p, _ ->
-            TestSettings.applyTo(p, state)
+        private val appPrefs = AppSettings.prefs(this@SceneWallpaperService)
+        private val testPrefs = TestSettings.prefs(this@SceneWallpaperService)
+        // Şehir, hava verisi ya da test ayarı değişince anında uygula (güçlü referans gerekli)
+        private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+            SceneConfig.apply(appPrefs, testPrefs, state)
+        }
+        // Görünürken dakikada bir: hava verisi eskidiyse yenile
+        private val weatherCheck = object : Runnable {
+            override fun run() {
+                WeatherUpdater.refreshIfNeeded(this@SceneWallpaperService)
+                handler.postDelayed(this, 60_000L)
+            }
         }
         private val thread = HandlerThread("SceneRender").apply { start() }
         private val handler = Handler(thread.looper)
@@ -44,13 +55,20 @@ class SceneWallpaperService : WallpaperService() {
 
         override fun onCreate(surfaceHolder: SurfaceHolder) {
             super.onCreate(surfaceHolder)
-            TestSettings.applyTo(prefs, state)
-            prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+            SceneConfig.apply(appPrefs, testPrefs, state)
+            appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+            testPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             this.visible = visible
-            if (visible) startLoop() else stopLoop()
+            handler.removeCallbacks(weatherCheck)
+            if (visible) {
+                handler.post(weatherCheck)
+                startLoop()
+            } else {
+                stopLoop()
+            }
         }
 
         override fun onSurfaceCreated(holder: SurfaceHolder) {
@@ -68,7 +86,9 @@ class SceneWallpaperService : WallpaperService() {
         }
 
         override fun onDestroy() {
-            prefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+            appPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+            testPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+            handler.removeCallbacks(weatherCheck)
             stopLoop()
             thread.quitSafely()
         }

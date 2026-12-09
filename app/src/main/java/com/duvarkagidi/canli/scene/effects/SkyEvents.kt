@@ -26,6 +26,7 @@ class SkyEvents {
     private var flashT = 99f
     private var doubleFlash = false
     private var nextFlash = 3f
+    private var flashPower = 1f
 
     private var shootT = 99f
     private var shootLife = 0.8f
@@ -36,20 +37,23 @@ class SkyEvents {
     private var dirY = 0f
     private var shootSpeed = 0f
 
-    fun update(dt: Float, storm: Float, clearNight: Boolean, land: Landscape) {
-        // Şimşek: fırtına başlayınca ~3 sn sonra ilki, sonra 9-23 sn arayla
-        if (storm > 0.4f) {
+    fun update(dt: Float, storm: Float, rain: Float, clearNight: Boolean, land: Landscape) {
+        // Şimşek: fırtınada ~3 sn sonra ilki, sonra 9-23 sn arayla.
+        // Yağmurda daha seyrek (25-55 sn) ve daha hafif.
+        val stormy = storm > 0.4f
+        if (stormy || rain > 0.4f) {
             nextFlash -= dt
             if (nextFlash <= 0f) {
                 flashT = 0f
-                doubleFlash = rand.next() < 0.45f
-                nextFlash = 9f + rand.next() * 14f
+                doubleFlash = rand.next() < (if (stormy) 0.45f else 0.2f)
+                flashPower = if (stormy) 1f else 0.6f + rand.next() * 0.2f
+                nextFlash = if (stormy) 9f + rand.next() * 14f else 25f + rand.next() * 30f
             }
         } else {
             nextFlash = 3f
         }
         flashT += dt
-        flash = envelope(flashT) * storm.coerceAtMost(1f)
+        flash = envelope(flashT) * flashPower * maxOf(storm, rain).coerceAtMost(1f)
 
         // Kayan yıldız: açık gecelerde 25-70 sn arayla
         if (clearNight) {
