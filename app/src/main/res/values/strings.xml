@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Canlı Manzara</string>
+    <string name="wallpaper_description">Saate ve havaya göre değişen manzara</string>
+    <string name="set_wallpaper">Duvar kâğıdı olarak ayarla</string>
+    <string name="intro">Aşama 1: Boş canlı duvar kâğıdı. Aşağıdaki düğmeyle ayarlayabilirsin.</string>
+</resources>
