@@ -3,5 +3,5 @@
     <string name="app_name">Canlı Manzara</string>
     <string name="wallpaper_description">Saate ve havaya göre değişen manzara</string>
     <string name="set_wallpaper">Duvar kâğıdı olarak ayarla</string>
-    <string name="intro">Aşama 5: Gerçek hava verisi ve şehir seçimi. Aşağıdaki düğmeyle ayarlayabilirsin.</string>
+    <string name="intro">Aşama 6: Sahne seçimi (Doğa, İstanbul Boğazı). Aşağıdaki düğmeyle ayarlayabilirsin.</string>
 </resources>

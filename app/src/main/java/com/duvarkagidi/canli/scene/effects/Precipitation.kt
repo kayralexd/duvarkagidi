@@ -2,7 +2,7 @@ package com.duvarkagidi.canli.scene.effects
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.duvarkagidi.canli.scene.Landscape
+import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.Rand
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import kotlin.math.min
@@ -14,7 +14,7 @@ import kotlin.math.sin
  */
 class Precipitation {
     private val rand = Rand(31337L)
-    private lateinit var land: Landscape
+    private lateinit var land: Scenery
 
     // Yağmur
     private val rx = FloatArray(RAIN_N)
@@ -49,7 +49,7 @@ class Precipitation {
     private val snowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
-    fun build(land: Landscape) {
+    fun build(land: Scenery) {
         this.land = land
         for (i in 0 until RAIN_N) respawnDrop(i, initial = true)
         for (i in 0 until SNOW_N) {
@@ -69,8 +69,8 @@ class Precipitation {
         rl[i] = l.minDim * (0.02f + 0.025f * rand.next())
         rv[i] = l.height * (1.1f + 0.6f * rand.next())
         // Bir kısmı göle düşer (halka bırakır), kalanı öndeki zemine
-        rEnd[i] = if (rand.next() < 0.4f) rand.range(l.horizonY, l.lakeBottom)
-            else rand.range(l.lakeBottom, l.height * 1.02f)
+        rEnd[i] = if (rand.next() < 0.4f) rand.range(l.horizonY, l.waterBottom)
+            else rand.range(l.waterBottom, l.height * 1.02f)
         ry[i] = if (initial) rand.next() * rEnd[i] else -rl[i] - rand.next() * l.height * 0.25f
         rx[i] = rand.next() * l.width * 1.3f - l.width * 0.15f
     }
@@ -84,7 +84,7 @@ class Precipitation {
             ry[i] += rv[i] * dt
             rx[i] += rv[i] * slant * dt
             if (ry[i] >= rEnd[i]) {
-                if (rEnd[i] < l.lakeBottom) spawnRipple(rx[i], rEnd[i])
+                if (rEnd[i] < l.waterBottom) spawnRipple(rx[i], rEnd[i])
                 respawnDrop(i, initial = false)
             }
         }
@@ -111,7 +111,7 @@ class Precipitation {
         val i = nextRip
         nextRip = (nextRip + 1) % RIP_N
         // Uzaktakiler (ufka yakın) küçük, yakındakiler büyük
-        val depth = (y - land.horizonY) / (land.lakeBottom - land.horizonY)
+        val depth = (y - land.horizonY) / (land.waterBottom - land.horizonY)
         ripX[i] = x; ripY[i] = y; ripAge[i] = 0f
         ripLife[i] = 0.8f + rand.next() * 0.5f
         ripR[i] = land.minDim * (0.010f + 0.016f * rand.next()) * (0.35f + depth * 0.9f)

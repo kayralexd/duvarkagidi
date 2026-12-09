@@ -18,6 +18,9 @@ class SceneState {
     /** Rüzgâr hızı (km/sa); bulutların ve ağaçların hareketini belirler. */
     @Volatile var windKmh = 10f
 
+    /** Gösterilen sahne */
+    @Volatile var sceneId = SceneId.NATURE
+
     /** Sabit bir zamanı göstermek için (test ekranı). -1 = gerçek zaman. */
     @Volatile var timeOverrideMs = -1L
 

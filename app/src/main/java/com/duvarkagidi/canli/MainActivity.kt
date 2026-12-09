@@ -17,6 +17,7 @@ import com.duvarkagidi.canli.settings.AppSettings
 import com.duvarkagidi.canli.settings.TestSettings
 import com.duvarkagidi.canli.settings.WeatherUpdater
 import com.duvarkagidi.canli.ui.CityActivity
+import com.duvarkagidi.canli.ui.SceneActivity
 import com.duvarkagidi.canli.ui.TestActivity
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -28,6 +29,7 @@ class MainActivity : Activity() {
     private lateinit var cityText: TextView
     private lateinit var weatherText: TextView
     private lateinit var testNote: TextView
+    private lateinit var sceneButton: Button
     private val appPrefs by lazy { AppSettings.prefs(this) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> updateUi() }
 
@@ -53,6 +55,10 @@ class MainActivity : Activity() {
         }
         layout.addView(weatherText)
 
+        sceneButton = button("Sahne") {
+            startActivity(Intent(this, SceneActivity::class.java))
+        }
+        layout.addView(sceneButton)
         layout.addView(button("Şehri değiştir") {
             startActivity(Intent(this, CityActivity::class.java))
         })
@@ -92,6 +98,7 @@ class MainActivity : Activity() {
     private fun updateUi() {
         val p = appPrefs
         cityText.text = AppSettings.cityLabel(p)
+        sceneButton.text = "Sahne: ${AppSettings.scene(p).label} (değiştir)"
         weatherText.text = if (AppSettings.hasWeather(p)) {
             val ageMin = ((System.currentTimeMillis() - AppSettings.weatherTimeMs(p)) / 60_000L).toInt()
             val time = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(AppSettings.weatherTimeMs(p)))

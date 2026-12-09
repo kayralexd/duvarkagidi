@@ -3,7 +3,7 @@ package com.duvarkagidi.canli.scene.effects
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
-import com.duvarkagidi.canli.scene.Landscape
+import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.SkyPalette
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.clamp01
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
@@ -27,7 +27,7 @@ class CloudLayer {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var width = 1f
 
-    fun build(land: Landscape) {
+    fun build(land: Scenery) {
         val rnd = Random(4242L)
         width = land.width
         for (s in 0 until SHAPES) buildShape(shapes[s], rnd)

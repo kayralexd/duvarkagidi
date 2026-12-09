@@ -29,6 +29,11 @@
             android:exported="false"
             android:label="Şehir seç" />
 
+        <activity
+            android:name=".ui.SceneActivity"
+            android:exported="false"
+            android:label="Sahne seç" />
+
         <service
             android:name=".SceneWallpaperService"
             android:exported="true"

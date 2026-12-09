@@ -1,12 +1,21 @@
-package com.duvarkagidi.canli.scene
+package com.duvarkagidi.canli.scene.nature
 
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import com.duvarkagidi.canli.scene.SceneContext
+import com.duvarkagidi.canli.scene.Scenery
+import com.duvarkagidi.canli.scene.SkyPalette.Companion.clamp01
+import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
+import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import android.graphics.Path
 import android.graphics.RectF
 import java.util.Random
-import kotlin.math.min
 
 /**
- * Manzaranın geometrisi. Ekran boyutu değiştiğinde (ör. tablet yan çevrilince)
+ * Doğa manzarası: dağlar, göl, kıyı tepeleri, çam ağaçları ve küçük bir ev.
+ * Geometri Ekran boyutu değiştiğinde (ör. tablet yan çevrilince)
  * bir kez kurulur; çizim sırasında yalnızca okunur.
  *
  * Yerleşim kuralları:
@@ -14,18 +23,7 @@ import kotlin.math.min
  *  - Göl, ev ve dağlar orta bantta durur: üstteki saatten ve alttaki
  *    ikon çubuğundan uzak kalır.
  */
-class Landscape {
-    var width = 1f; private set
-    var height = 1f; private set
-    var minDim = 1f; private set
-    var portrait = true; private set
-
-    // Yatay çizgiler
-    var horizonY = 0f; private set      // gölün üst kenarı (ufuk)
-    var lakeBottom = 0f; private set
-    var skyTopY = 0f; private set       // güneşin çıkabileceği en üst nokta
-    var sunBaseY = 0f; private set      // güneş ufukta (yükseklik 0) iken y
-    var mountainTopY = 0f; private set  // en yüksek dağ zirvesi (yıldız sınırı)
+class NatureScene : Scenery() {
 
     // Katmanlar
     val farMountains = Path()
@@ -57,26 +55,14 @@ class Landscape {
     val houseDoor = RectF()
     val houseWindow = RectF()
 
-    // Yıldızlar
-    var starCount = 0; private set
-    val starX = FloatArray(MAX_STARS)
-    val starY = FloatArray(MAX_STARS)
-    val starR = FloatArray(MAX_STARS)
-    val starB = FloatArray(MAX_STARS)
-    val starPhase = FloatArray(MAX_STARS)
-    val starSpeed = FloatArray(MAX_STARS)
 
-    fun build(w: Int, h: Int) {
-        width = w.coerceAtLeast(1).toFloat()
-        height = h.coerceAtLeast(1).toFloat()
-        minDim = min(width, height)
-        portrait = height >= width
+    override fun buildScene() {
         val rnd = Random(20261209L)
 
         // Dikey: göl ve ev orta-alt bantta; yatay: ekran kısa olduğundan biraz daha aşağıda.
         val hz = if (portrait) 0.60f else 0.60f
         horizonY = height * hz
-        lakeBottom = height * (if (portrait) 0.745f else 0.80f)
+        waterBottom = height * (if (portrait) 0.745f else 0.80f)
         skyTopY = height * (if (portrait) 0.11f else 0.13f)
         sunBaseY = horizonY - height * 0.02f
 
@@ -93,7 +79,7 @@ class Landscape {
         buildPine()
         buildHouse()
         placeTrees(rnd)
-        placeStars(rnd)
+        buildGlows()
     }
 
     private fun buildRidge(path: Path, rnd: Random, top: Float, bottom: Float, peaks: Int, sharp: Boolean) {
@@ -157,7 +143,7 @@ class Landscape {
 
     private fun buildGround() {
         val w = width; val h = height
-        val g = lakeBottom - h * (if (portrait) 0.04f else 0.05f)
+        val g = waterBottom - h * (if (portrait) 0.04f else 0.05f)
         setPts(groundPts, 0f, g, w * 0.30f, g + h * 0.03f, w * 0.55f, g + h * 0.033f,
             w * 0.80f, g + h * 0.037f, w, g + h * 0.01f)
         val p = groundPts
@@ -266,18 +252,141 @@ class Landscape {
         treeCount++
     }
 
-    private fun placeStars(rnd: Random) {
-        starCount = (if (portrait) 140 else 170).coerceAtMost(MAX_STARS)
-        val maxY = mountainTopY
-        for (i in 0 until starCount) {
-            starX[i] = rnd.nextFloat() * width
-            // Yukarıda daha sık
-            val v = rnd.nextFloat()
-            starY[i] = v * v * maxY
-            starR[i] = minDim * (0.0012f + rnd.nextFloat() * rnd.nextFloat() * 0.0028f)
-            starB[i] = 0.35f + rnd.nextFloat() * 0.65f
-            starPhase[i] = rnd.nextFloat() * 6.283f
-            starSpeed[i] = 0.8f + rnd.nextFloat() * 2.6f
+
+    // ---- Çizim ----
+
+    private val windowGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val groundGlow = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var groundGlowX = 0f
+    private var groundGlowY = 0f
+    private var groundGlowR = 0f
+
+    /** Pencere ve zemin ışığı: merkezden kenara doğru sıfıra inen yumuşak parıltı. */
+    private fun buildGlows() {
+        val win = houseWindow
+        val s = houseSize
+        val glowStops = floatArrayOf(0f, 0.18f, 0.42f, 0.7f, 1f)
+        windowGlow.shader = RadialGradient(win.centerX(), win.centerY(), s * 0.85f,
+            intArrayOf(
+                withAlpha(WINDOW_LIT, 0.55f), withAlpha(WINDOW_LIT, 0.32f),
+                withAlpha(WINDOW_LIT, 0.13f), withAlpha(WINDOW_LIT, 0.04f),
+                withAlpha(WINDOW_LIT, 0f)
+            ), glowStops, Shader.TileMode.CLAMP)
+        val gx = houseX + s * 0.2f
+        val gy = houseBase + s * 0.04f
+        val gr = s * 1.4f
+        groundGlow.shader = RadialGradient(gx, gy, gr,
+            intArrayOf(
+                withAlpha(WINDOW_LIT, 0.30f), withAlpha(WINDOW_LIT, 0.16f),
+                withAlpha(WINDOW_LIT, 0.06f), withAlpha(WINDOW_LIT, 0.015f),
+                withAlpha(WINDOW_LIT, 0f)
+            ), glowStops, Shader.TileMode.CLAMP).apply {
+            setLocalMatrix(Matrix().apply { setScale(1f, 0.22f, gx, gy) })
+        }
+        groundGlowX = gx; groundGlowY = gy; groundGlowR = gr
+    }
+
+    override fun drawBack(c: SceneContext) {
+        val canvas = c.canvas
+        c.fill.color = c.pal.shade(FAR, 0.45f)
+        canvas.drawPath(farMountains, c.fill)
+        c.fog(0)
+        c.fill.color = c.pal.shade(MID, 0.25f)
+        canvas.drawPath(midMountains, c.fill)
+    }
+
+    override fun drawReflection(c: SceneContext) {
+        val canvas = c.canvas
+        canvas.save()
+        canvas.scale(1f, -1f, 0f, horizonY)
+        c.fill.color = withAlpha(c.pal.shade(FAR, 0.45f), 0.40f)
+        canvas.drawPath(farMountains, c.fill)
+        c.fill.color = withAlpha(c.pal.shade(MID, 0.25f), 0.50f)
+        canvas.drawPath(midMountains, c.fill)
+        c.fill.color = withAlpha(c.pal.shade(HILL, 0.12f), 0.60f)
+        canvas.drawPath(hills, c.fill)
+        canvas.restore()
+    }
+
+    override fun drawFront(c: SceneContext) {
+        val canvas = c.canvas
+        val pal = c.pal
+        val frostStroke = minDim * 0.005f
+
+        // Kıyı tepeleri ve üstlerindeki uzak ağaçlar
+        c.fill.color = pal.shade(HILL, 0.12f)
+        canvas.drawPath(hills, c.fill)
+        c.drawFrostOver(hills, hillRidge, 1f, frostStroke)
+        drawTrees(c, 0, pal.shade(HILL_TREE, 0.12f), pal.shade(HILL_TREE, 0.12f), 0.7f, c.sway * 0.4f, c.lean * 0.5f)
+
+        // Zemin, kıyı ağaçları, ev
+        c.fill.color = pal.shade(GROUND, 0f)
+        canvas.drawPath(ground, c.fill)
+        c.drawFrostOver(ground, groundRidge, 1f, frostStroke)
+        drawTrees(c, 1, pal.shade(TREE, 0.04f), pal.shade(TRUNK, 0.04f), 1f, c.sway, c.lean)
+        drawHouse(c)
+        c.fog(2)
+
+        // Ön plan
+        c.fill.color = pal.shade(FRONT_GROUND, 0f)
+        canvas.drawPath(frontGround, c.fill)
+        if (c.frost > 0f) {
+            c.fill.color = withAlpha(c.frostColor, c.frost * 0.22f)
+            canvas.drawPath(frontGround, c.fill)
+        }
+        drawTrees(c, 2, pal.shade(FRONT_TREE, 0f), pal.shade(TRUNK, 0f), 1f, c.sway * 0.8f, c.lean)
+    }
+
+    private fun drawTrees(c: SceneContext, layer: Int, crown: Int, trunk: Int, frostK: Float, sway: Float, lean: Float) {
+        val canvas = c.canvas
+        val frost = c.frost * frostK
+        val frostFill = withAlpha(c.frostColor, frost * 0.85f)
+        for (i in 0 until treeCount) {
+            if (treeLayer[i] != layer) continue
+            c.beginSway(treeX[i], treeBase[i], treeH[i], treeX[i] * 0.013f + i * 0.7f, sway, lean)
+            c.fill.color = trunk
+            canvas.drawPath(pineTrunk, c.fill)
+            c.fill.color = crown
+            canvas.drawPath(pineCrown, c.fill)
+            if (frost > 0f) {
+                c.fill.color = frostFill
+                canvas.drawPath(pineFrost, c.fill)
+            }
+            canvas.restore()
+        }
+    }
+
+    private fun drawHouse(c: SceneContext) {
+        val canvas = c.canvas
+        val pal = c.pal
+        val fill = c.fill
+        val lit = c.nightLit
+        val s = houseSize
+        val win = houseWindow
+
+        if (lit > 0f) {
+            // Zemine düşen sıcak ışık (kenarlara doğru yumuşakça söner)
+            groundGlow.alpha = (lit * 255).toInt()
+            canvas.drawRect(groundGlowX - groundGlowR, groundGlowY - groundGlowR * 0.22f,
+                groundGlowX + groundGlowR, groundGlowY + groundGlowR * 0.22f, groundGlow)
+        }
+        fill.color = pal.shade(CHIMNEY, 0.03f); canvas.drawRect(houseChimney, fill)
+        fill.color = pal.shade(WALL, 0.03f); canvas.drawRect(houseBody, fill)
+        fill.color = pal.shade(ROOF, 0.03f); canvas.drawPath(houseRoof, fill)
+        if (c.frost > 0f) {
+            fill.color = withAlpha(c.frostColor, c.frost * 0.45f)
+            canvas.drawPath(houseRoof, fill)
+        }
+        fill.color = pal.shade(DOOR, 0.03f); canvas.drawRect(houseDoor, fill)
+        fill.color = lerpColor(pal.shade(WINDOW_DARK, 0.03f), WINDOW_LIT, lit)
+        canvas.drawRect(win, fill)
+        fill.color = pal.shade(WALL_DARK, 0.03f)
+        val bar = s * 0.025f
+        canvas.drawRect(win.centerX() - bar, win.top, win.centerX() + bar, win.bottom, fill)
+        canvas.drawRect(win.left, win.centerY() - bar, win.right, win.centerY() + bar, fill)
+        if (lit > 0f) {
+            windowGlow.alpha = (clamp01(lit) * 255).toInt()
+            canvas.drawCircle(win.centerX(), win.centerY(), s * 0.85f, windowGlow)
         }
     }
 
@@ -297,9 +406,25 @@ class Landscape {
 
     private companion object {
         const val MAX_TREES = 48
-        const val MAX_STARS = 220
 
-        fun lerp(a: Float, b: Float, t: Float) = a + (b - a) * t
+        // Gündüz taban renkleri (ışık ve pus bunları değiştirir)
+        val FAR = 0xFF8297B8.toInt()
+        val MID = 0xFF5F7E92.toInt()
+        val HILL = 0xFF5C8A5C.toInt()
+        val HILL_TREE = 0xFF3E6A4A.toInt()
+        val GROUND = 0xFF6F9C4E.toInt()
+        val FRONT_GROUND = 0xFF4B7A3E.toInt()
+        val TREE = 0xFF2E5E3C.toInt()
+        val FRONT_TREE = 0xFF22492F.toInt()
+        val TRUNK = 0xFF5C4232.toInt()
+        val WALL = 0xFFC9A27A.toInt()
+        val WALL_DARK = 0xFF7A5A40.toInt()
+        val ROOF = 0xFF8E4A3A.toInt()
+        val CHIMNEY = 0xFF77402F.toInt()
+        val DOOR = 0xFF5E3B2A.toInt()
+        val WINDOW_DARK = 0xFF34404E.toInt()
+        val WINDOW_LIT = 0xFFFFC870.toInt()
+
 
         fun setPts(a: FloatArray, vararg v: Float) { for (i in v.indices) a[i] = v[i] }
 

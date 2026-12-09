@@ -10,6 +10,7 @@ import com.duvarkagidi.canli.scene.Weather
  */
 object SceneConfig {
     fun apply(app: SharedPreferences, test: SharedPreferences, state: SceneState) {
+        state.sceneId = AppSettings.scene(app)
         state.latitude = AppSettings.latitude(app)
         state.longitude = AppSettings.longitude(app)
         state.timeOverrideMs = -1L

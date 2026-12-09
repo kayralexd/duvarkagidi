@@ -2,7 +2,7 @@ package com.duvarkagidi.canli.scene.effects
 
 import android.graphics.Canvas
 import android.graphics.Paint
-import com.duvarkagidi.canli.scene.Landscape
+import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.Rand
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import kotlin.math.PI
@@ -37,7 +37,7 @@ class SkyEvents {
     private var dirY = 0f
     private var shootSpeed = 0f
 
-    fun update(dt: Float, storm: Float, rain: Float, clearNight: Boolean, land: Landscape) {
+    fun update(dt: Float, storm: Float, rain: Float, clearNight: Boolean, land: Scenery) {
         // Şimşek: fırtınada ~3 sn sonra ilki, sonra 9-23 sn arayla.
         // Yağmurda daha seyrek (25-55 sn) ve daha hafif.
         val stormy = storm > 0.4f
@@ -73,7 +73,7 @@ class SkyEvents {
         return v.coerceAtMost(1f)
     }
 
-    private fun startShootingStar(land: Landscape) {
+    private fun startShootingStar(land: Scenery) {
         shootT = 0f
         shootLife = 0.7f + rand.next() * 0.4f
         nextShoot = 25f + rand.next() * 45f
@@ -86,7 +86,7 @@ class SkyEvents {
         shootSpeed = land.minDim * (1.1f + rand.next() * 0.5f)
     }
 
-    fun drawShootingStar(canvas: Canvas, land: Landscape, alpha: Float) {
+    fun drawShootingStar(canvas: Canvas, land: Scenery, alpha: Float) {
         if (shootT >= shootLife || alpha < 0.05f) return
         val p = shootT / shootLife
         val fade = sin(p * PI).toFloat() * alpha
@@ -105,14 +105,14 @@ class SkyEvents {
     }
 
     /** Gökyüzünün aydınlanması (dağların arkasında kalır). */
-    fun drawSkyFlash(canvas: Canvas, land: Landscape) {
+    fun drawSkyFlash(canvas: Canvas, land: Scenery) {
         if (flash < 0.005f) return
         fill.color = withAlpha(FLASH, flash * 0.20f)
         canvas.drawRect(0f, 0f, land.width, land.horizonY, fill)
     }
 
     /** Tüm sahneye çok hafif yansıma. */
-    fun drawScreenFlash(canvas: Canvas, land: Landscape) {
+    fun drawScreenFlash(canvas: Canvas, land: Scenery) {
         if (flash < 0.005f) return
         fill.color = withAlpha(FLASH, flash * 0.05f)
         canvas.drawRect(0f, 0f, land.width, land.height, fill)

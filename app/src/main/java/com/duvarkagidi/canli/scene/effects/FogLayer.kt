@@ -4,7 +4,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
-import com.duvarkagidi.canli.scene.Landscape
+import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import java.util.Random
 
@@ -23,15 +23,15 @@ class FogLayer {
     private var lastColor = 0
     private var lastBuildMs = 0L
 
-    fun build(land: Landscape) {
+    fun build(land: Scenery) {
         val rnd = Random(9090L)
         width = land.width
         val h = land.height
         for (l in 0 until LAYERS) {
             val yc = when (l) {
                 0 -> land.horizonY - h * 0.035f
-                1 -> (land.horizonY + land.lakeBottom) * 0.5f
-                else -> land.lakeBottom + h * 0.07f
+                1 -> (land.horizonY + land.waterBottom) * 0.5f
+                else -> land.waterBottom + h * 0.07f
             }
             for (b in 0 until BLOBS) {
                 val i = l * BLOBS + b

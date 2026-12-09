@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.duvarkagidi.canli.data.City
 import com.duvarkagidi.canli.data.CurrentWeather
+import com.duvarkagidi.canli.scene.SceneId
 import com.duvarkagidi.canli.scene.Weather
 import java.util.TimeZone
 
@@ -21,6 +22,7 @@ object AppSettings {
     private const val K_W_WIND = "w_wind"
     const val K_W_TIME = "w_time"
     const val K_LAST_ATTEMPT = "w_last_attempt"
+    private const val K_SCENE = "scene"
 
     private const val DEFAULT_CITY = "İstanbul"
     private const val DEFAULT_LAT = 41.01
@@ -50,6 +52,11 @@ object AppSettings {
             .remove(K_W_WEATHER).remove(K_W_CODE).remove(K_W_TEMP).remove(K_W_WIND).remove(K_W_TIME)
             .putLong(K_LAST_ATTEMPT, 0L)
             .apply()
+    }
+
+    fun scene(p: SharedPreferences) = SceneId.fromOrdinal(p.getInt(K_SCENE, 0))
+    fun saveScene(ctx: Context, id: SceneId) {
+        prefs(ctx).edit().putInt(K_SCENE, id.ordinal).apply()
     }
 
     fun hasWeather(p: SharedPreferences) = p.contains(K_W_TIME)
