@@ -2,7 +2,13 @@ name: APK derle
 
 on:
   push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -19,10 +25,30 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
-      - name: Debug APK derle
+      # İmza anahtarı gizli ayardan gelir; yoksa (fork, PR) varsayılan debug anahtarı kullanılır
+      - name: İmza anahtarını hazırla
+        env:
+          KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            mkdir -p keystore
+            echo "$KEYSTORE_B64" | base64 -d > keystore/debug.keystore
+          fi
+
+      - name: APK derle
         run: gradle :app:assembleDebug --no-daemon --stacktrace
 
       - uses: actions/upload-artifact@v4
         with:
           name: canli-manzara-apk
           path: app/build/outputs/apk/debug/*.apk
+
+      # v ile başlayan etiketlerde APK'yı GitHub Releases'e koy
+      - name: Sürüm yayımla
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "CanliManzara-${GITHUB_REF_NAME}.apk"
+          gh release create "$GITHUB_REF_NAME" "CanliManzara-${GITHUB_REF_NAME}.apk" \
+            --title "Canlı Manzara ${GITHUB_REF_NAME}" --notes-file .github/release-notes.md

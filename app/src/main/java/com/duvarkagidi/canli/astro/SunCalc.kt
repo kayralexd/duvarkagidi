@@ -12,6 +12,7 @@ import kotlin.math.tan
 /**
  * Güneş ve ay konumu, ay evresi, gün doğumu/batımı.
  * Tamamen cihazda hesaplanır (suncalc algoritmasının Kotlin uyarlaması).
+ * suncalc: (c) 2011-2015, Vladimir Agafonkin, BSD-2-Clause lisansı. https://github.com/mourner/suncalc
  * Sonuçlar alanlara yazılır; çağrılarda nesne oluşturulmaz.
  *
  * Açılar radyandır. Azimut güneyden ölçülür, batıya doğru pozitiftir.

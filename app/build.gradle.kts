@@ -18,8 +18,11 @@ android {
     signingConfigs {
         // Sabit debug anahtarı: her CI derlemesi aynı imzayı taşır,
         // böylece yeni APK eskisini kaldırmadan güncelleyebilir.
-        getByName("debug") {
-            storeFile = rootProject.file("keystore/debug.keystore")
+        // Anahtar depoda değil: CI'da SIGNING_KEYSTORE_B64 gizli ayarından çıkarılır.
+        // Dosya yoksa (ör. başkası derliyorsa) Android'in kendi debug anahtarı kullanılır.
+        val ks = rootProject.file("keystore/debug.keystore")
+        if (ks.exists()) getByName("debug") {
+            storeFile = ks
             storePassword = "android"
             keyAlias = "androiddebugkey"
             keyPassword = "android"
