@@ -83,6 +83,7 @@ class TestActivity : Activity() {
         super.onCreate(savedInstanceState)
         title = "Test ekranı"
         state.sceneId = AppSettings.scene(appPrefs)
+        state.timeZone = AppSettings.timeZone(appPrefs)
         state.latitude = AppSettings.latitude(appPrefs)
         state.longitude = AppSettings.longitude(appPrefs)
         val dp = resources.displayMetrics.density

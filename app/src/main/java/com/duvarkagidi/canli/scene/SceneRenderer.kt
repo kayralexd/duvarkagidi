@@ -17,6 +17,8 @@ import com.duvarkagidi.canli.scene.effects.FogLayer
 import com.duvarkagidi.canli.scene.effects.Precipitation
 import com.duvarkagidi.canli.scene.effects.SkyEvents
 import com.duvarkagidi.canli.scene.istanbul.IstanbulScene
+import com.duvarkagidi.canli.scene.london.LondonScene
+import com.duvarkagidi.canli.scene.newyork.NewYorkScene
 import com.duvarkagidi.canli.scene.nature.NatureScene
 import kotlin.math.PI
 import kotlin.math.abs
@@ -83,6 +85,8 @@ class SceneRenderer(private val state: SceneState) {
     private fun createScenery(id: SceneId): Scenery = when (id) {
         SceneId.NATURE -> NatureScene()
         SceneId.ISTANBUL -> IstanbulScene()
+        SceneId.NEW_YORK -> NewYorkScene()
+        SceneId.LONDON -> LondonScene()
     }
 
     private fun rebuild() {
@@ -113,7 +117,8 @@ class SceneRenderer(private val state: SceneState) {
         nowMs = uptimeMs
 
         blend.update(state.weather, state.windKmh, dt)
-        astro.update(state.currentTimeMs(), state.latitude, state.longitude)
+        val timeMs = state.currentTimeMs()
+        astro.update(timeMs, state.latitude, state.longitude)
         val sunAlt = Math.toDegrees(astro.sunAltitude).toFloat()
         val moonAlt = Math.toDegrees(astro.moonAltitude).toFloat()
         val overcast = blend.overcast
@@ -142,6 +147,8 @@ class SceneRenderer(private val state: SceneState) {
         ctx.sway = 0.010f + blend.wind * 0.0009f
         ctx.lean = blend.wind * 0.0005f
         ctx.nowMs = uptimeMs
+        val local = timeMs + state.timeZone.getOffset(timeMs)
+        ctx.localMinutes = ((local % 86_400_000L + 86_400_000L) % 86_400_000L) / 60_000f
         sc.update(ctx)
 
         val w = sc.width

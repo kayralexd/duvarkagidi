@@ -18,6 +18,9 @@ class SceneState {
     /** Rüzgâr hızı (km/sa); bulutların ve ağaçların hareketini belirler. */
     @Volatile var windKmh = 10f
 
+    /** Seçili şehrin saat dilimi (yerel saat gösterimi için) */
+    @Volatile var timeZone: java.util.TimeZone = java.util.TimeZone.getDefault()
+
     /** Gösterilen sahne */
     @Volatile var sceneId = SceneId.NATURE
 

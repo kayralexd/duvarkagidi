@@ -22,6 +22,8 @@ class SceneContext(val pal: SkyPalette, val blend: WeatherBlend) {
     var sway = 0f         // ağaç sallanma genliği
     var lean = 0f         // rüzgâra eğilme
     var nowMs = 0L
+    /** Şehrin yerel saati, gece yarısından beri dakika (Big Ben için) */
+    var localMinutes = 0f
 
     val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
