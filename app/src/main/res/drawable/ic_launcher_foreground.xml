@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Güneş -->
+    <path android:fillColor="#55FFE3A8" android:pathData="M54,56m-17,0a17,17 0,1 1,34 0a17,17 0,1 1,-34 0" />
+    <path android:fillColor="#FFFFD98A" android:pathData="M54,56m-11,0a11,11 0,1 1,22 0a11,11 0,1 1,-22 0" />
+    <!-- Dağlar -->
+    <path android:fillColor="#FF3B4A6B" android:pathData="M20,68 L38,44 L46,53 L58,38 L76,60 L82,54 L90,68 Z" />
+    <path android:fillColor="#FFEFF3FA" android:pathData="M58,38 L52.5,45.3 L56,44 L58,46 L61,43.5 L63.5,45.2 Z" />
+    <path android:fillColor="#FF2A3550" android:pathData="M18,68 L30,60 L40,64 L52,58 L66,66 L78,62 L90,68 Z" />
+    <!-- Suda ışık izi -->
+    <path android:fillColor="#CCFFD98A" android:pathData="M46,71h16v2h-16z M48,76h12v2h-12z M50,81h8v2h-8z" />
+</vector>

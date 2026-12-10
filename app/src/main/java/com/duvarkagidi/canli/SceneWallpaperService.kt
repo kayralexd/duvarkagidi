@@ -1,6 +1,11 @@
 package com.duvarkagidi.canli
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
+import android.os.PowerManager
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -15,7 +20,8 @@ import com.duvarkagidi.canli.settings.WeatherUpdater
 
 /**
  * Canlı duvar kâğıdı servisi. Çizim döngüsünü yönetir:
- * yalnızca ekran görünürken ve en fazla 30 FPS ile çizer.
+ * yalnızca ekran görünürken çizer; kare hızı ayardan gelir (30/20/12),
+ * pil tasarrufu modunda en fazla 12 kare/sn'ye iner.
  */
 class SceneWallpaperService : WallpaperService() {
 
@@ -29,6 +35,18 @@ class SceneWallpaperService : WallpaperService() {
         // Şehir, hava verisi ya da test ayarı değişince anında uygula (güçlü referans gerekli)
         private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
             SceneConfig.apply(appPrefs, testPrefs, state)
+            updateFrameTime()
+        }
+        private val power = getSystemService(PowerManager::class.java)
+        private val powerReceiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) = updateFrameTime()
+        }
+        @Volatile private var frameMs = 1000L / 30L
+
+        private fun updateFrameTime() {
+            var fps = AppSettings.fps(appPrefs).coerceIn(5, 30)
+            if (power?.isPowerSaveMode == true) fps = fps.coerceAtMost(POWER_SAVE_FPS)
+            frameMs = 1000L / fps
         }
         // Görünürken dakikada bir: hava verisi eskidiyse yenile
         private val weatherCheck = object : Runnable {
@@ -48,7 +66,7 @@ class SceneWallpaperService : WallpaperService() {
                 drawFrame()
                 if (visible && surfaceReady) {
                     val elapsed = SystemClock.uptimeMillis() - start
-                    handler.postDelayed(this, (FRAME_MS - elapsed).coerceAtLeast(1L))
+                    handler.postDelayed(this, (frameMs - elapsed).coerceAtLeast(1L))
                 }
             }
         }
@@ -58,6 +76,8 @@ class SceneWallpaperService : WallpaperService() {
             SceneConfig.apply(appPrefs, testPrefs, state)
             appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
             testPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+            updateFrameTime()
+            registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
@@ -88,6 +108,7 @@ class SceneWallpaperService : WallpaperService() {
         override fun onDestroy() {
             appPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
             testPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
+            try { unregisterReceiver(powerReceiver) } catch (_: Exception) {}
             handler.removeCallbacks(weatherCheck)
             stopLoop()
             thread.quitSafely()
@@ -122,6 +143,6 @@ class SceneWallpaperService : WallpaperService() {
     }
 
     companion object {
-        private const val FRAME_MS = 1000L / 30L
+        private const val POWER_SAVE_FPS = 12
     }
 }

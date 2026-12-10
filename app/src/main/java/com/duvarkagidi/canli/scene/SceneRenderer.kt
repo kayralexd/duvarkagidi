@@ -16,7 +16,9 @@ import com.duvarkagidi.canli.scene.effects.CloudLayer
 import com.duvarkagidi.canli.scene.effects.FogLayer
 import com.duvarkagidi.canli.scene.effects.Precipitation
 import com.duvarkagidi.canli.scene.effects.SkyEvents
+import com.duvarkagidi.canli.scene.cappadocia.CappadociaScene
 import com.duvarkagidi.canli.scene.istanbul.IstanbulScene
+import com.duvarkagidi.canli.scene.paris.ParisScene
 import com.duvarkagidi.canli.scene.london.LondonScene
 import com.duvarkagidi.canli.scene.newyork.NewYorkScene
 import com.duvarkagidi.canli.scene.nature.NatureScene
@@ -57,6 +59,10 @@ class SceneRenderer(private val state: SceneState) {
     private var lastShaderMs = 0L
     private var nowMs = 0L
     private var fogColor = 0
+    // Gök cisimleri saniyede bir hesaplanır (her karede gerekmez)
+    private var astroMs = 0L
+    private var astroLat = Double.NaN
+    private var astroLon = Double.NaN
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val skyPaint = Paint()
@@ -87,6 +93,8 @@ class SceneRenderer(private val state: SceneState) {
         SceneId.ISTANBUL -> IstanbulScene()
         SceneId.NEW_YORK -> NewYorkScene()
         SceneId.LONDON -> LondonScene()
+        SceneId.PARIS -> ParisScene()
+        SceneId.CAPPADOCIA -> CappadociaScene()
     }
 
     private fun rebuild() {
@@ -118,7 +126,10 @@ class SceneRenderer(private val state: SceneState) {
 
         blend.update(state.weather, state.windKmh, dt)
         val timeMs = state.currentTimeMs()
-        astro.update(timeMs, state.latitude, state.longitude)
+        if (abs(timeMs - astroMs) >= 1000L || astroLat != state.latitude || astroLon != state.longitude) {
+            astro.update(timeMs, state.latitude, state.longitude)
+            astroMs = timeMs; astroLat = state.latitude; astroLon = state.longitude
+        }
         val sunAlt = Math.toDegrees(astro.sunAltitude).toFloat()
         val moonAlt = Math.toDegrees(astro.moonAltitude).toFloat()
         val overcast = blend.overcast
@@ -166,7 +177,7 @@ class SceneRenderer(private val state: SceneState) {
         events.drawSkyFlash(canvas, sc)
 
         sc.drawBack(ctx)
-        drawWater(canvas, sunAlt, moonAlt, skyVis)
+        if (sc.hasWater) drawWater(canvas, sunAlt, moonAlt, skyVis)
         sc.drawOnWater(ctx)
         fogLayer.draw(canvas, 1, blend.fog, fogColor, uptimeMs)
         sc.drawFront(ctx)

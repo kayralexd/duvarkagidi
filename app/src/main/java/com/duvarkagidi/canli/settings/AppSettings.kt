@@ -23,6 +23,8 @@ object AppSettings {
     const val K_W_TIME = "w_time"
     const val K_LAST_ATTEMPT = "w_last_attempt"
     private const val K_SCENE = "scene"
+    private const val K_USE_LOCATION = "use_location"
+    private const val K_FPS = "fps"
 
     private const val DEFAULT_CITY = "İstanbul"
     private const val DEFAULT_LAT = 41.01
@@ -54,6 +56,18 @@ object AppSettings {
             .apply()
     }
 
+    /** "Konumumu kullan" açık mı */
+    fun useLocation(p: SharedPreferences) = p.getBoolean(K_USE_LOCATION, false)
+    fun setUseLocation(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(K_USE_LOCATION, on).apply()
+    }
+
+    /** Kare hızı (kare/sn): 30, 20 ya da 12 */
+    fun fps(p: SharedPreferences) = p.getInt(K_FPS, 30)
+    fun setFps(ctx: Context, fps: Int) {
+        prefs(ctx).edit().putInt(K_FPS, fps).apply()
+    }
+
     fun scene(p: SharedPreferences) = SceneId.fromOrdinal(p.getInt(K_SCENE, 0))
     fun saveScene(ctx: Context, id: SceneId) {
         prefs(ctx).edit().putInt(K_SCENE, id.ordinal).apply()
@@ -71,7 +85,10 @@ object AppSettings {
     fun saveWeather(ctx: Context, w: CurrentWeather, lat: Double, lon: Double) {
         val p = prefs(ctx)
         if (latitude(p) != lat || longitude(p) != lon) return
-        p.edit()
+        val e = p.edit()
+        // Konumla seçilen yerin saat dilimi hava verisiyle öğrenilir
+        if (p.getString(K_TZ, null).isNullOrBlank() && w.timezone.isNotBlank()) e.putString(K_TZ, w.timezone)
+        e
             .putInt(K_W_WEATHER, w.weather.ordinal)
             .putInt(K_W_CODE, w.code)
             .putFloat(K_W_TEMP, w.temperatureC)

@@ -8,7 +8,7 @@ Android için canlı duvar kâğıdı uygulaması yap. Manzara; saate, güneşin
 - Oyun motoru ve ağır kütüphane yok.
 - Hazır görsel yok: her şey kodla çizilecek (Path, gradient, parçacık).
 - Hava durumu: Open-Meteo (API anahtarı gerektirmez). Ücretsiz sürümü ticari kullanıma kapalıdır; yayınlamadan önce koşullarını kontrol et.
-- Konum: ayarlarda şehir arama (Open-Meteo geocoding). Konum izni isteme.
+- Konum: ayarlarda şehir arama (Open-Meteo geocoding). İsteğe bağlı "Konumumu kullan" seçeneği: yalnızca yaklaşık konum izni istenir; izin verilmezse şehir seçimi aynen çalışır.
 - Güneş konumu, gün doğumu ve batımı cihazda hesaplanacak.
 - Derleme: Ben Android tablette Termux kullanıyorum. Önce ortamı kontrol et. APK yerelde sorunsuz derlenmiyorsa GitHub Actions ile derle ve bana indirme adımlarını anlat.
 
@@ -36,7 +36,8 @@ Sade, katmanlı, düz renkli illüstrasyon. Dikey ekran.
 - Hava değişimleri birkaç saniyelik geçişle olsun.
 
 ## Performans
-- Sadece ekran görünürken çiz, en fazla 30 FPS.
+- Sadece ekran görünürken çiz, en fazla 30 FPS. Ayarlardan akıcılık seçilebilir (30/20/12 kare/sn); pil tasarrufu modunda en fazla 12.
+- Güneş/ay konumu saniyede bir hesaplanır.
 - Çizim döngüsünde nesne oluşturma.
 - Havayı 30-60 dakikada bir yenile; internet yoksa son veriyi, o da yoksa açık havayı kullan.
 
@@ -48,7 +49,7 @@ Her aşamanın sonunda APK ver ve onayımı bekle.
 4. Hava efektleri ve animasyonlar.
 5. Gerçek hava verisi ve şehir seçimi.
 6. **Sahne seçimi:** mevcut doğa manzarasının yanına İstanbul Boğazı, New York ve Londra sahneleri. Hepsinde saat ve hava efektleri çalışsın; ayarlardan küçük önizlemeyle seçilebilsin. Önce yalnızca İstanbul yapılır, onaylanırsa New York ve Londra'ya geçilir.
-7. Pil ve performans iyileştirmesi, ikon, son rötuşlar.
+7. Pil ve performans iyileştirmesi, ikon, son rötuşlar. Ek sahneler: Paris (Eiffel ışıltısı) ve Kapadokya (peri bacaları, sabah balonları).
 
 ## Çalışma şekli
 - Önce kısaca açıkla, sonra kodu yaz.

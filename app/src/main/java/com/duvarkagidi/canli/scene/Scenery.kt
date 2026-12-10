@@ -27,6 +27,9 @@ abstract class Scenery {
     /** En yüksek dağ/bina; yıldızlar ve bulutlar bunun üstünde */
     var mountainTopY = 0f; protected set
 
+    /** Su yüzeyi çizilsin mi (Kapadokya gibi karasal sahnelerde false) */
+    open val hasWater: Boolean = true
+
     /** Su rengi çarpanı (ör. Boğaz için daha mavi-yeşil) */
     open val waterTint: Int = 0xFFFFFFFF.toInt()
 

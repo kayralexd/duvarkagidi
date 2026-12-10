@@ -86,6 +86,7 @@ class CityActivity : Activity() {
 
     private fun choose(city: City) {
         AppSettings.saveCity(this, city)
+        AppSettings.setUseLocation(this, false)
         WeatherUpdater.refreshIfNeeded(this, force = true)
         finish()
     }

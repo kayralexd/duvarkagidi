@@ -25,7 +25,9 @@ data class CurrentWeather(
     val weather: Weather,
     val temperatureC: Float,
     val windKmh: Float,
-    val code: Int
+    val code: Int,
+    /** Konumun saat dilimi (ör. Europe/Istanbul) */
+    val timezone: String
 )
 
 /**
@@ -49,7 +51,8 @@ object OpenMeteo {
             weather = WeatherCodes.toWeather(code),
             temperatureC = c.getDouble("temperature_2m").toFloat(),
             windKmh = c.getDouble("wind_speed_10m").toFloat(),
-            code = code
+            code = code,
+            timezone = json.optString("timezone", "")
         )
     }
 
