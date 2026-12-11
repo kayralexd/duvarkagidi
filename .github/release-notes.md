@@ -1,6 +1,6 @@
 Saate, gerçek havaya ve konumuna göre değişen canlı duvar kâğıdı — artık bilgisayarda da.
 
-**Sahneler:** Doğa, İstanbul Boğazı, New York, Londra, Paris, Kapadokya, Tren istasyonu
+**Sahneler:** Doğa, İstanbul Boğazı, New York, Londra, Paris, Kapadokya
 
 ### İndir
 | Cihaz | Dosya |

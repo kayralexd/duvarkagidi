@@ -19,7 +19,6 @@ import com.duvarkagidi.canli.scene.effects.SkyEvents
 import com.duvarkagidi.canli.scene.cappadocia.CappadociaScene
 import com.duvarkagidi.canli.scene.istanbul.IstanbulScene
 import com.duvarkagidi.canli.scene.paris.ParisScene
-import com.duvarkagidi.canli.scene.station.StationScene
 import com.duvarkagidi.canli.scene.london.LondonScene
 import com.duvarkagidi.canli.scene.newyork.NewYorkScene
 import com.duvarkagidi.canli.scene.nature.NatureScene
@@ -96,7 +95,6 @@ class SceneRenderer(private val state: SceneState) {
         SceneId.LONDON -> LondonScene()
         SceneId.PARIS -> ParisScene()
         SceneId.CAPPADOCIA -> CappadociaScene()
-        SceneId.STATION -> StationScene()
     }
 
     private fun rebuild() {

@@ -9,14 +9,13 @@ Tüm görseller kodla çizilir; resim dosyası ya da oyun motoru yoktur.
   (gün doğumu, gün batımı, ayın evresi). Gece yıldızlar ve arada bir kayan yıldız.
 - **Gerçek hava:** Open-Meteo'dan 30 dakikada bir otomatik güncellenir; bulut, yağmur, şimşekli fırtına,
   kar ve sis. Soğukta renkler maviye döner, 3 °C altında kırağı tutar.
-- **Yedi sahne:**
+- **Altı sahne:**
   - Doğa manzarası: göl, dağlar, çam ağaçları, akşam ışığı yanan ev
   - İstanbul Boğazı: Ayasofya, Sultanahmet, Galata, Kız Kulesi, Boğaz Köprüsü, vapur ve gemi
   - New York: Manhattan silüeti, Özgürlük Heykeli, Brooklyn Köprüsü
   - Londra: Big Ben (gerçek saati gösterir), London Eye, Tower Bridge
   - Paris: Eiffel Kulesi (gece her saat başı ışıltı), Sacré-Cœur, Seine üzerinde taş köprü
   - Kapadokya: peri bacaları, Erciyes, sabahları sakin havada yükselen sıcak hava balonları
-  - Tren istasyonu: lombozlu eski lokomotif, tabelalı peron, farlarıyla gelip giden tren, karlı gecelerde ışık konileri
 - **Konum:** şehir arayarak seç ya da isteğe bağlı "Konumumu kullan" (yalnızca yaklaşık konum izni).
 - **Pil dostu:** yalnızca ekran görünürken çizer; 30/20/12 kare/sn seçeneği, pil tasarrufu modunda kendiliğinden yavaşlar.
 - **Test ekranı:** saati, tarihi, sıcaklığı, rüzgârı ve havayı elle değiştirip canlı önizleme.

@@ -5,7 +5,7 @@ plugins {
     application
 }
 
-val appVersion = "0.8.0"
+val appVersion = "0.8.1"
 val skikoVersion = "0.9.47"
 
 val osName = System.getProperty("os.name").lowercase()
