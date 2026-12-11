@@ -2,6 +2,7 @@ package com.duvarkagidi.canli.scene.station
 
 import android.graphics.Paint
 import android.graphics.Path
+import com.duvarkagidi.canli.scene.Glow
 import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
@@ -82,6 +83,14 @@ class StationScene : Scenery() {
     private val tBuffers = Path()
     private val tPanto = FloatArray(16)
     private val beam = Path()
+    private val warmGlow = Glow(WARM)
+    private val headGlow = Glow(HEADLIGHT)
+    private val tailGlow = Glow(TAILLIGHT)
+    private val coldGlow = Glow(LAMP_COLD)
+    private val mastLampX = FloatArray(8)
+    private val mastLampY = FloatArray(8)
+    private val mastLampR = FloatArray(8)
+    private var mastLamps = 0
     private var trainZ = 400f
     private var cycle = 0f
     private var approaching = true
@@ -174,6 +183,7 @@ class StationScene : Scenery() {
     private fun buildMastsAndWires() {
         masts.reset(); lampHeads.reset(); cones.reset(); pools.reset()
         wireCount = 0
+        mastLamps = 0
         val mastSpots = floatArrayOf(-6.6f, 28f, -6.6f, 62f, -6.6f, 110f, 3.0f, 40f, 3.0f, 85f, 12f, 30f, 12f, 70f)
         var i = 0
         while (i < mastSpots.size) {
@@ -182,6 +192,10 @@ class StationScene : Scenery() {
             quadV(masts, mx, 0f, top, mz, mz + 0.4f)
             rectZ(masts, mx - 0.25f, mx + 0.25f, top - 0.2f, top + 0.15f, mz)
             rectZ(lampHeads, mx - 0.35f, mx + 0.35f, top - 0.5f, top - 0.2f, mz)
+            if (mastLamps < mastLampX.size) {
+                mastLampX[mastLamps] = px(mx, mz); mastLampY[mastLamps] = py(top - 0.4f, mz); mastLampR[mastLamps] = 2.2f * f / mz
+                mastLamps++
+            }
             // Işık konisi ve zemindeki ışık havuzu
             cones.moveTo(px(mx - 0.3f, mz), py(top - 0.5f, mz))
             cones.lineTo(px(mx + 0.3f, mz), py(top - 0.5f, mz))
@@ -368,6 +382,7 @@ class StationScene : Scenery() {
         fill.color = lerpColor(pal.shade(STEEL, 0.2f), LAMP_COLD, lit); canvas.drawPath(lampHeads, fill)
         if (lit > 0.02f) {
             fill.color = withAlpha(LAMP_COLD, 0.07f * lit); canvas.drawPath(cones, fill)
+            for (k in 0 until mastLamps) coldGlow.draw(c, mastLampX[k], mastLampY[k], mastLampR[k], lit)
         }
 
         // Sağ sundurma
@@ -384,7 +399,7 @@ class StationScene : Scenery() {
         if (lit > 0.02f) {
             for (k in 0 until canopyLamps) {
                 val r = canopyLampR[k]
-                fill.color = withAlpha(WARM, 0.12f * lit); canvas.drawCircle(canopyLampX[k], canopyLampY[k] + r * 3f, r * 9f, fill)
+                warmGlow.draw(c, canopyLampX[k], canopyLampY[k], r * 7f, lit * 0.8f)
                 fill.color = withAlpha(WARM, lit); canvas.drawCircle(canopyLampX[k], canopyLampY[k], r, fill)
             }
         }
@@ -427,13 +442,14 @@ class StationScene : Scenery() {
         val stopped = z <= STOP_Z + 0.5f
         val col = if (approaching) HEADLIGHT else TAILLIGHT
         val k = if (approaching && stopped) 0.45f else 1f
-        val glow = (0.25f + 0.6f * lit) * k
-        for (lx in floatArrayOf(-1.0f, 1.0f)) {
-            fill.color = withAlpha(col, glow * 0.35f); canvas.drawCircle(lx, -0.75f, 0.9f, fill)
+        val glowA = (0.3f + 0.7f * lit) * k
+        val glow = if (approaching) headGlow else tailGlow
+        for (lx in LIGHT_X) {
+            glow.draw(c, lx, -0.75f, 1.3f, glowA)
             fill.color = withAlpha(col, 0.6f + 0.4f * k); canvas.drawCircle(lx, -0.75f, 0.16f, fill)
         }
         if (approaching) {
-            fill.color = withAlpha(col, glow * 0.3f); canvas.drawCircle(0f, -3.85f, 0.7f, fill)
+            glow.draw(c, 0f, -3.85f, 1.0f, glowA * 0.8f)
             fill.color = withAlpha(col, 0.6f + 0.4f * k); canvas.drawCircle(0f, -3.85f, 0.13f, fill)
         }
         canvas.restore()
@@ -487,6 +503,7 @@ class StationScene : Scenery() {
         const val CYCLE = 140f
         const val MAX_LINES = 120
         const val MAX_LAMPS = 24
+        val LIGHT_X = floatArrayOf(-1.0f, 1.0f)
         const val STATION_NAME = "POVAŽSKÁ BYSTRICA"
 
         val BALLAST = 0xFF5F5A54.toInt()

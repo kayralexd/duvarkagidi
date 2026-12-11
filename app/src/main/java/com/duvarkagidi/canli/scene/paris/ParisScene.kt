@@ -2,6 +2,7 @@ package com.duvarkagidi.canli.scene.paris
 
 import android.graphics.Color
 import android.graphics.Path
+import com.duvarkagidi.canli.scene.Glow
 import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
@@ -62,6 +63,7 @@ class ParisScene : CityScene() {
     private var waterLineY = 0f
     private val lampX = FloatArray(LAMPS)
     private var lampY = 0f
+    private val lampGlow = Glow(LAMP)
 
     override fun buildCity(rnd: Random) {
         val w = width; val hz = horizonY; val md = minDim
@@ -352,8 +354,7 @@ class ParisScene : CityScene() {
         canvas.drawPath(lampPosts, fill)
         if (lit > 0.02f) {
             for (i in 0 until LAMPS) {
-                fill.color = withAlpha(LAMP, lit * 0.18f)
-                canvas.drawCircle(lampX[i], lampY, minDim * 0.03f, fill)
+                lampGlow.draw(c, lampX[i], lampY, minDim * 0.05f, lit)
                 fill.color = withAlpha(LAMP, lit)
                 canvas.drawCircle(lampX[i], lampY, minDim * 0.006f, fill)
             }

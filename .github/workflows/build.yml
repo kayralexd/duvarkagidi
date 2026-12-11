@@ -92,6 +92,14 @@ jobs:
           name: onizleme
           path: desktop/build/preview/*.jpg
 
+      # Windows kurulum dosyası için WiX 3 (yoksa yalnızca zip yayımlanır)
+      - name: WiX kur
+        if: matrix.label == 'windows'
+        continue-on-error: true
+        run: |
+          choco install wixtoolset -y --no-progress
+          for d in "/c/Program Files (x86)"/WiX\ Toolset*/bin; do echo "$(cygpath -w "$d")" >> "$GITHUB_PATH"; done
+
       - name: Paketle
         run: |
           set -e
@@ -118,6 +126,8 @@ jobs:
               fi
               ;;
             macos)
+              # macOS sürüm numarası 0 ile başlayamaz
+              COMMON[3]="1.${VER#0.}"
               jpackage --type dmg "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out
               cp out/*.dmg "dist/CanliManzara-${NAME}-macos-apple-silicon.dmg"
               ;;
