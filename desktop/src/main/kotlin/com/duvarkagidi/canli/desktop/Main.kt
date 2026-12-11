@@ -1,0 +1,347 @@
+package com.duvarkagidi.canli.desktop
+
+import com.duvarkagidi.canli.data.City
+import com.duvarkagidi.canli.data.OpenMeteo
+import com.duvarkagidi.canli.scene.SceneId
+import com.duvarkagidi.canli.scene.SceneRenderer
+import com.duvarkagidi.canli.scene.SceneState
+import org.jetbrains.skiko.SkiaLayer
+import org.jetbrains.skiko.SkikoRenderDelegate
+import java.awt.BorderLayout
+import java.awt.Dimension
+import java.awt.FlowLayout
+import java.awt.Frame
+import java.awt.GraphicsEnvironment
+import java.awt.MenuItem
+import java.awt.PopupMenu
+import java.awt.SystemTray
+import java.awt.TrayIcon
+import java.awt.event.KeyAdapter
+import java.awt.event.KeyEvent
+import java.awt.event.MouseAdapter
+import java.awt.event.MouseEvent
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.awt.image.BufferedImage
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
+import javax.swing.BorderFactory
+import javax.swing.BoxLayout
+import javax.swing.DefaultListModel
+import javax.swing.JButton
+import javax.swing.JCheckBox
+import javax.swing.JComboBox
+import javax.swing.JDialog
+import javax.swing.JFrame
+import javax.swing.JLabel
+import javax.swing.JList
+import javax.swing.JOptionPane
+import javax.swing.JPanel
+import javax.swing.JScrollPane
+import javax.swing.JTextField
+import javax.swing.SwingUtilities
+import javax.swing.Timer
+import javax.swing.UIManager
+import kotlin.math.roundToInt
+
+fun main(args: Array<String>) {
+    val background = "--background" in args
+    SwingUtilities.invokeLater {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        DesktopApp(background).start()
+    }
+}
+
+/**
+ * Canlı Manzara masaüstü: pencerede (ya da tam ekranda) canlı sahne,
+ * isteğe bağlı olarak masaüstü arka planını düzenli aralıklarla günceller.
+ */
+class DesktopApp(private val startHidden: Boolean) {
+    private val state = SceneState()
+    private val renderer = SceneRenderer(state)
+    private val layer = SkiaLayer()
+    private val frame = JFrame("Canlı Manzara")
+    private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "arka-plan").apply { isDaemon = true } }
+    private var wallpaperTask: ScheduledFuture<*>? = null
+    private var tray: TrayIcon? = null
+    private var fullscreen = false
+    private var lastW = 0
+    private var lastH = 0
+    private var trayHintShown = false
+
+    private val cityLabel = JLabel()
+    private val weatherLabel = JLabel()
+    private val sceneBox = JComboBox(SceneId.entries.map { it.label }.toTypedArray())
+    private val fpsBox = JComboBox(arrayOf("Akıcı (30 kare/sn)", "Dengeli (20 kare/sn)", "Pil dostu (12 kare/sn)"))
+    private val wallpaperBox = JCheckBox("Masaüstü arka planı olarak kullan")
+    private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
+    private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
+    private val controls = JPanel()
+    private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
+
+    fun start() {
+        DesktopSettings.applyTo(state)
+        layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
+            if (width != lastW || height != lastH) {
+                lastW = width; lastH = height
+                renderer.setSize(width, height)
+            }
+            renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
+        }
+        buildWindow()
+        setupTray()
+        updateLabels()
+        applyFps()
+        scheduleWallpaper()
+        worker.scheduleWithFixedDelay({ refreshWeather(force = false) }, 0, 5, TimeUnit.MINUTES)
+        if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
+    }
+
+    private fun buildWindow() {
+        frame.iconImage = iconImage(64)
+        frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
+        frame.addWindowListener(object : WindowAdapter() {
+            override fun windowClosing(e: WindowEvent) = closeWindow()
+        })
+        layer.preferredSize = Dimension(1100, 620)
+        layer.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) { if (e.clickCount == 2) toggleFullscreen() }
+        })
+        val keys = object : KeyAdapter() {
+            override fun keyPressed(e: KeyEvent) {
+                if (e.keyCode == KeyEvent.VK_F11) toggleFullscreen()
+                if (e.keyCode == KeyEvent.VK_ESCAPE && fullscreen) toggleFullscreen()
+            }
+        }
+        frame.addKeyListener(keys)
+        layer.addKeyListener(keys)
+
+        controls.layout = BoxLayout(controls, BoxLayout.Y_AXIS)
+        controls.border = BorderFactory.createEmptyBorder(6, 8, 8, 8)
+        val row1 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
+        row1.add(JLabel("Sahne:")); row1.add(sceneBox)
+        row1.add(cityLabel)
+        row1.add(JButton("Şehir seç…").apply { addActionListener { chooseCity() } })
+        row1.add(weatherLabel)
+        row1.add(JButton("Havayı yenile").apply { addActionListener { worker.execute { refreshWeather(force = true) } } })
+        val row2 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
+        row2.add(JLabel("Akıcılık:")); row2.add(fpsBox)
+        row2.add(wallpaperBox); row2.add(intervalBox)
+        row2.add(JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } })
+        row2.add(autostartBox)
+        row2.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
+        controls.add(row1); controls.add(row2)
+        controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
+            add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
+        })
+
+        sceneBox.selectedIndex = DesktopSettings.scene.ordinal
+        sceneBox.addActionListener {
+            DesktopSettings.scene = SceneId.fromOrdinal(sceneBox.selectedIndex)
+            DesktopSettings.applyTo(state)
+            if (DesktopSettings.wallpaperMode) worker.execute { updateWallpaper(false) }
+        }
+        fpsBox.selectedIndex = when (DesktopSettings.fps) { 20 -> 1; 12 -> 2; else -> 0 }
+        fpsBox.addActionListener {
+            DesktopSettings.fps = when (fpsBox.selectedIndex) { 1 -> 20; 2 -> 12; else -> 30 }
+            applyFps()
+        }
+        wallpaperBox.isSelected = DesktopSettings.wallpaperMode
+        wallpaperBox.addActionListener {
+            DesktopSettings.wallpaperMode = wallpaperBox.isSelected
+            scheduleWallpaper()
+        }
+        intervalBox.selectedIndex = when (DesktopSettings.wallpaperMinutes) { 1 -> 0; 15 -> 2; 30 -> 3; else -> 1 }
+        intervalBox.addActionListener {
+            DesktopSettings.wallpaperMinutes = intArrayOf(1, 5, 15, 30)[intervalBox.selectedIndex]
+            scheduleWallpaper()
+        }
+        autostartBox.isEnabled = Autostart.supported
+        autostartBox.isSelected = Autostart.supported && Autostart.isEnabled()
+        autostartBox.addActionListener {
+            if (!Autostart.set(autostartBox.isSelected)) {
+                autostartBox.isSelected = !autostartBox.isSelected
+                JOptionPane.showMessageDialog(frame, "Başlangıç ayarı değiştirilemedi.")
+            }
+        }
+
+        frame.contentPane.layout = BorderLayout()
+        frame.contentPane.add(layer, BorderLayout.CENTER)
+        frame.contentPane.add(controls, BorderLayout.SOUTH)
+        frame.pack()
+        frame.setLocationRelativeTo(null)
+    }
+
+    private fun showWindow() {
+        frame.isVisible = true
+        frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
+        frame.toFront()
+        frameTimer.start()
+    }
+
+    private fun closeWindow() {
+        if (fullscreen) toggleFullscreen()
+        if (DesktopSettings.wallpaperMode && tray != null) {
+            frame.isVisible = false
+            frameTimer.stop()
+            if (!trayHintShown) {
+                trayHintShown = true
+                tray?.displayMessage("Canlı Manzara", "Arka planda çalışmaya devam ediyor. Kapatmak için simgeye sağ tıkla → Çıkış.", TrayIcon.MessageType.INFO)
+            }
+        } else {
+            exit()
+        }
+    }
+
+    private fun exit() {
+        tray?.let { SystemTray.getSystemTray().remove(it) }
+        worker.shutdownNow()
+        frame.dispose()
+        System.exit(0)
+    }
+
+    private fun toggleFullscreen() {
+        val device = GraphicsEnvironment.getLocalGraphicsEnvironment().defaultScreenDevice
+        frame.dispose()
+        fullscreen = !fullscreen
+        frame.isUndecorated = fullscreen
+        controls.isVisible = !fullscreen
+        if (fullscreen) {
+            device.fullScreenWindow = frame
+        } else {
+            device.fullScreenWindow = null
+            frame.pack()
+            frame.setLocationRelativeTo(null)
+        }
+        frame.isVisible = true
+        layer.requestFocusInWindow()
+        frameTimer.start()
+    }
+
+    private fun applyFps() {
+        frameTimer.delay = 1000 / DesktopSettings.fps.coerceIn(5, 60)
+    }
+
+    private fun setupTray() {
+        if (!SystemTray.isSupported()) return
+        val menu = PopupMenu()
+        menu.add(MenuItem("Göster").apply { addActionListener { SwingUtilities.invokeLater { showWindow() } } })
+        menu.add(MenuItem("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(true) } } })
+        menu.addSeparator()
+        menu.add(MenuItem("Çıkış").apply { addActionListener { SwingUtilities.invokeLater { exit() } } })
+        val icon = TrayIcon(iconImage(32), "Canlı Manzara", menu)
+        icon.isImageAutoSize = true
+        icon.addActionListener { SwingUtilities.invokeLater { showWindow() } }
+        try {
+            SystemTray.getSystemTray().add(icon)
+            tray = icon
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun scheduleWallpaper() {
+        wallpaperTask?.cancel(false)
+        wallpaperTask = null
+        intervalBox.isEnabled = DesktopSettings.wallpaperMode
+        if (!DesktopSettings.wallpaperMode) return
+        val minutes = DesktopSettings.wallpaperMinutes.toLong()
+        wallpaperTask = worker.scheduleWithFixedDelay({ updateWallpaper(false) }, 0, minutes, TimeUnit.MINUTES)
+    }
+
+    private fun updateWallpaper(showError: Boolean) {
+        val ok = try {
+            val (w, h) = DesktopWallpaper.screenSize()
+            DesktopWallpaper.apply(DesktopWallpaper.render(w, h))
+        } catch (_: Throwable) {
+            false
+        }
+        if (!ok && showError) SwingUtilities.invokeLater {
+            JOptionPane.showMessageDialog(frame, "Masaüstü arka planı ayarlanamadı. Bu masaüstü ortamı desteklenmiyor olabilir.")
+        }
+    }
+
+    private fun refreshWeather(force: Boolean) {
+        if (!force && DesktopSettings.hasWeather && System.currentTimeMillis() - DesktopSettings.weatherTimeMs < 30 * 60_000L) return
+        val lat = DesktopSettings.latitude
+        val lon = DesktopSettings.longitude
+        val ok = try {
+            DesktopSettings.saveWeather(OpenMeteo.current(lat, lon), lat, lon)
+            true
+        } catch (_: Exception) {
+            false
+        }
+        SwingUtilities.invokeLater {
+            DesktopSettings.applyTo(state)
+            updateLabels()
+            if (!ok && force) JOptionPane.showMessageDialog(frame, "Hava verisi alınamadı. İnternet bağlantısını kontrol et.")
+        }
+        if (ok && DesktopSettings.wallpaperMode) updateWallpaper(false)
+    }
+
+    private fun updateLabels() {
+        cityLabel.text = "  Şehir: ${DesktopSettings.cityLabel}"
+        weatherLabel.text = if (DesktopSettings.hasWeather) {
+            val time = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(DesktopSettings.weatherTimeMs))
+            "  ${DesktopSettings.temperature.roundToInt()}°C · ${DesktopSettings.weather.label} · rüzgâr ${DesktopSettings.wind.roundToInt()} km/sa ($time)"
+        } else "  Hava verisi bekleniyor…"
+    }
+
+    private fun chooseCity() {
+        val dialog = JDialog(frame, "Şehir seç", true)
+        val field = JTextField(22)
+        val model = DefaultListModel<String>()
+        val list = JList(model)
+        var results: List<City> = emptyList()
+        val status = JLabel(" ")
+        fun search() {
+            val q = field.text.trim()
+            if (q.length < 2) return
+            status.text = "Aranıyor…"
+            worker.execute {
+                val r = try { OpenMeteo.searchCity(q) } catch (_: Exception) { null }
+                SwingUtilities.invokeLater {
+                    results = r ?: emptyList()
+                    model.clear()
+                    results.forEach { model.addElement(it.label) }
+                    status.text = when {
+                        r == null -> "Arama yapılamadı. İnternet bağlantısını kontrol et."
+                        r.isEmpty() -> "Sonuç bulunamadı."
+                        else -> " "
+                    }
+                }
+            }
+        }
+        fun pick() {
+            val i = list.selectedIndex
+            if (i < 0 || i >= results.size) return
+            DesktopSettings.saveCity(results[i])
+            DesktopSettings.applyTo(state)
+            updateLabels()
+            dialog.dispose()
+            worker.execute { refreshWeather(force = true) }
+        }
+        field.addActionListener { search() }
+        list.addMouseListener(object : MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) { if (e.clickCount == 2) pick() }
+        })
+        val top = JPanel(FlowLayout(FlowLayout.LEFT))
+        top.add(field); top.add(JButton("Ara").apply { addActionListener { search() } })
+        val bottom = JPanel(BorderLayout())
+        bottom.add(status, BorderLayout.CENTER)
+        bottom.add(JButton("Seç").apply { addActionListener { pick() } }, BorderLayout.EAST)
+        dialog.contentPane.add(top, BorderLayout.NORTH)
+        dialog.contentPane.add(JScrollPane(list).apply { preferredSize = Dimension(420, 220) }, BorderLayout.CENTER)
+        dialog.contentPane.add(bottom, BorderLayout.SOUTH)
+        dialog.pack()
+        dialog.setLocationRelativeTo(frame)
+        dialog.isVisible = true
+    }
+
+    private fun iconImage(size: Int): BufferedImage =
+        ImageIO.read(IconArt.png(size).inputStream())
+}

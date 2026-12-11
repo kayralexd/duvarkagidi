@@ -312,7 +312,13 @@ class CappadociaScene : Scenery() {
         val morning = smooth((c.sunAlt + 4f) / 4f) * smooth((10.5f - hour) / 1.5f) * (if (hour < 3f) 0f else 1f)
         val calm = clamp01(1f - (b.wind - 14f) / 10f) * (1f - b.rain) * (1f - b.storm) * (1f - b.snow) * (1f - b.fog * 0.8f)
         val target = morning * calm
-        shown = if (shown < 0f) target else shown + (target - shown) * (1f - exp(-c.dt / 25f))
+        if (shown < 0f) {
+            // İlk kare: balonlar beklemeden yerinde olsun (önizleme ve masaüstü arka planı için)
+            shown = target
+            for (i in 0 until BALLOONS) bLift[i] = if (shown > bOrder[i] * 0.95f + 0.03f) 1f else 0f
+        } else {
+            shown += (target - shown) * (1f - exp(-c.dt / 25f))
+        }
         drift = 1f + b.wind * 0.05f
         for (i in 0 until BALLOONS) {
             val want = if (shown > bOrder[i] * 0.95f + 0.03f) 1f else 0f

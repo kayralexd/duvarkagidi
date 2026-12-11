@@ -13,4 +13,6 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "CanliDuvarKagidi"
-include(":app")
+// -PdesktopOnly: Android SDK olmayan makinede yalnızca masaüstü sürümünü derle
+if (!providers.gradleProperty("desktopOnly").isPresent) include(":app")
+include(":desktop")
