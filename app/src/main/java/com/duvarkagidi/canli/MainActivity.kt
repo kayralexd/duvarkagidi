@@ -49,9 +49,11 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         pad = (20 * resources.displayMetrics.density).toInt()
 
+        val maxW = (600 * resources.displayMetrics.density).toInt()
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad)
+            setPadding(pad, pad, pad, pad + pad / 2)
+            maxWidth = maxW
         }
         layout.addView(TextView(this).apply {
             text = "Tuğçe hocama"
@@ -59,12 +61,12 @@ class MainActivity : Activity() {
             setTypeface(typeface, android.graphics.Typeface.BOLD)
             gravity = android.view.Gravity.CENTER
             setPadding(0, 0, 0, pad / 3)
-        })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         layout.addView(TextView(this).apply {
             setText(R.string.intro)
             textSize = 15f
             setPadding(0, 0, 0, pad / 2)
-        })
+        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         layout.addView(button(getString(R.string.set_wallpaper)) { openWallpaperPicker() })
 
         // Konum ve hava
@@ -109,7 +111,13 @@ class MainActivity : Activity() {
         layout.addView(testNote)
 
         layout.addView(note("Hava verisi: Open-Meteo.com").apply { gravity = Gravity.CENTER; setPadding(0, pad, 0, 0) })
-        setContentView(ScrollView(this).apply { addView(layout) })
+        // Tablette ortalanmış, maxWidth ile sınırlı içerik
+        val wrapper = android.widget.FrameLayout(this).apply {
+            addView(layout, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+        }
+        setContentView(ScrollView(this).apply {
+            addView(wrapper, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        })
     }
 
     override fun onResume() {
@@ -230,6 +238,7 @@ class MainActivity : Activity() {
     private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         setOnClickListener { onClick() }
+        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     }
 
     private fun openWallpaperPicker() {

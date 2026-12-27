@@ -83,7 +83,9 @@ class DesktopApp(private val startHidden: Boolean) {
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
     private val controls = JPanel()
-    private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
+    // macOS Metal backend'inde needRender() display link ile senkronize olmaz;
+    // repaint() tüm platformlarda doğru render kuyruğuna yönlendirilir.
+    private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.repaint() }
 
     fun start() {
         DesktopSettings.applyTo(state)
