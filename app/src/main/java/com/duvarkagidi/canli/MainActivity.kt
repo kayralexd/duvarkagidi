@@ -202,8 +202,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
             // ── Test kartı (başlangıçta gizli, "Canlı Manzara"ya 5 kez dokununca açılır) ──
-            val testHeader = Ui.sectionHeader(this@MainActivity, "DENEME", dark).also { it.visibility = View.GONE }
-            addView(testHeader)
+            val testHeader = Ui.sectionHeader(this@MainActivity, "DENEME", dark)
             val testCard = Ui.card(this@MainActivity, dark) {
                 addView(Ui.secondaryButton(this@MainActivity, "Test ekranı", dark) {
                     startActivity(Intent(this@MainActivity, TestActivity::class.java))
@@ -220,7 +219,7 @@ class MainActivity : Activity() {
             testSection = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 visibility = View.GONE
-                addView(testHeader.also { it.visibility = View.VISIBLE })
+                addView(testHeader)
                 addView(testCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }
             addView(testSection, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))

@@ -79,14 +79,15 @@ object DesktopSettings {
         }
         s.showDedication = showDedication
         // Dock / görev çubuğu yüksekliği: Toolkit.getScreenInsets ekran kenar boşluklarını verir
-        s.navBarHeightPx = try {
+        try {
             val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
             val gd = ge.defaultScreenDevice
             val gc = gd.defaultConfiguration
             val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
-            // macOS: Dock alttaysa bottom, soldaysa left/right; en büyük kenar boşluğunu al
-            maxOf(insets.bottom, insets.left, insets.right, insets.top)
-        } catch (_: Exception) { 0 }
+            val scale = gc.defaultTransform.scaleX
+            s.navBarHeightPx = (insets.bottom * scale).toInt()
+            s.dedicationTextSizePx = (18f * scale).toFloat()
+        } catch (_: Exception) { }
     }
 
     /** Uygulama verileri (arka plan resimleri) için klasör */

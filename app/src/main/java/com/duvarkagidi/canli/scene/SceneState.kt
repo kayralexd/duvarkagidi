@@ -33,6 +33,9 @@ class SceneState {
     /** Navigation bar + dock yüksekliği (px); yazı bunun üstüne çizilir */
     @Volatile var navBarHeightPx = 0
 
+    /** İthaf yazısı piksel boyutu; 0 = SceneRenderer varsayılanı */
+    @Volatile var dedicationTextSizePx = 0f
+
     fun currentTimeMs(): Long =
         if (timeOverrideMs >= 0) timeOverrideMs else System.currentTimeMillis()
 }

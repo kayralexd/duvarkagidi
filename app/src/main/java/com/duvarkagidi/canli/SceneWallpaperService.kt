@@ -102,6 +102,7 @@ class SceneWallpaperService : WallpaperService() {
                 if (resId > 0) resources.getDimensionPixelSize(resId) else 0
             } catch (_: Exception) { 0 }
             state.navBarHeightPx = navBarH
+            state.dedicationTextSizePx = 15f * resources.displayMetrics.density
             handler.post { renderer.setSize(width, height) }
             startLoop()
         }
