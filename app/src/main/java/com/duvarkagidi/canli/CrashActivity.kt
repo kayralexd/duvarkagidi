@@ -73,7 +73,7 @@ class CrashActivity : Activity() {
         root.addView(copyBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also { it.bottomMargin = pad / 2 })
 
         root.addView(Button(this).apply {
-            text = "Kapat"
+            text = "Uygulamayı aç"
             isAllCaps = false
             textSize = 14f
             setTextColor(0xFFCCCCCC.toInt())
