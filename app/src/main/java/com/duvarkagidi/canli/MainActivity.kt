@@ -49,11 +49,12 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         pad = (20 * resources.displayMetrics.density).toInt()
 
-        val maxW = (600 * resources.displayMetrics.density).toInt()
+        // Tablette taşmayı önle: ekran genişliği 600dp'yi aşarsa içeriği kısıtla
+        val screenW = resources.displayMetrics.widthPixels
+        val maxW = minOf(screenW, (600 * resources.displayMetrics.density).toInt())
         val layout = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad + pad / 2)
-            maxWidth = maxW
         }
         layout.addView(TextView(this).apply {
             text = "Tuğçe hocama"
@@ -111,9 +112,9 @@ class MainActivity : Activity() {
         layout.addView(testNote)
 
         layout.addView(note("Hava verisi: Open-Meteo.com").apply { gravity = Gravity.CENTER; setPadding(0, pad, 0, 0) })
-        // Tablette ortalanmış, maxWidth ile sınırlı içerik
+        // Tablette: içerik maxW genişliğinde, ortada
         val wrapper = android.widget.FrameLayout(this).apply {
-            addView(layout, android.widget.FrameLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            addView(layout, android.widget.FrameLayout.LayoutParams(maxW, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
         }
         setContentView(ScrollView(this).apply {
             addView(wrapper, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
