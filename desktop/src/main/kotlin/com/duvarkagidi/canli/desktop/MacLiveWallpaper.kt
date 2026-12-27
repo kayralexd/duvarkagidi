@@ -1,5 +1,6 @@
 package com.duvarkagidi.canli.desktop
 
+import com.sun.jna.Callback
 import com.sun.jna.NativeLibrary
 import com.sun.jna.Pointer
 import com.duvarkagidi.canli.scene.SceneRenderer
@@ -9,6 +10,9 @@ import org.jetbrains.skiko.SkikoRenderDelegate
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.Rectangle
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
@@ -16,11 +20,15 @@ import javax.swing.Timer
 
 /**
  * macOS'ta her ekran için masaüstü seviyesinde kenarlıksız JFrame açar.
- * JNA ile NSWindow seviyesi CGWindowLevelForKey(kCGDesktopWindowLevelKey) yapılır;
- * ignoresMouseEvents ve collectionBehavior da ayarlanır.
  *
- * start() / stop() EDT'den çağrılmalıdır.
- * NSWindow çağrıları da EDT'den yapılır; macOS+AWT'de EDT == AppKit main thread.
+ * Mimari:
+ * - start() EDT'den çağrılır; JFrame'leri oluşturur ve visible yapar.
+ * - Her JFrame için bir background thread spawn edilir.
+ * - Background thread, dispatch_async_f ile NSWindow konfigürasyonunu AppKit main
+ *   thread'ine gönderir ve CountDownLatch ile bekler (EDT kilitlenmez).
+ * - build.gradle.kts'teki -XstartOnFirstThread sayesinde JVM main() == AppKit main
+ *   thread'i; CFRunLoopRun() orada çalışır ve dispatch'leri işler.
+ * - ObjC exception JVM'i kapatır; DesktopSettings.markLiveStarting ile crash guard.
  */
 object MacLiveWallpaper {
 
@@ -32,44 +40,56 @@ object MacLiveWallpaper {
     val frameCount: Int get() = _frameCount.get()
     var lastError: String? = null; private set
 
-    // ── JNA (lazy — macOS dışında hiç yüklenmez) ────────────────────────────
+    // ── Dispatch / JNA (lazy — macOS dışında hiç yüklenmez) ─────────────────
 
-    private const val CG_DESKTOP_WINDOW_LEVEL_KEY = 2   // kCGDesktopWindowLevelKey
-    private const val BEHAVIOR = 1L or 16L or 64L       // canJoinAllSpaces | stationary | ignoresCycle
+    private const val CG_DESKTOP_WINDOW_LEVEL_KEY = 2  // kCGDesktopWindowLevelKey
+    // NSWindowCollectionBehavior: canJoinAllSpaces(1) | stationary(16) | ignoresCycle(64)
+    private const val BEHAVIOR = 1L or 16L or 64L
 
-    private val objcSend by lazy { NativeLibrary.getInstance("objc").getFunction("objc_msgSend") }
-    private val objcGetCls by lazy { NativeLibrary.getInstance("objc").getFunction("objc_getClass") }
-    private val selReg by lazy { NativeLibrary.getInstance("objc").getFunction("sel_registerName") }
-    private val cgLevelForKey by lazy { NativeLibrary.getInstance("CoreGraphics").getFunction("CGWindowLevelForKey") }
+    /** JNA Callback arayüzü — dispatch_async_f'nin work parametresi. */
+    interface DispatchWorkFn : Callback { fun invoke(ctx: Pointer?) }
 
-    private fun cls(name: String): Pointer? = objcGetCls.invokePointer(arrayOf(name))
-    private fun sel(name: String): Pointer? = selReg.invokePointer(arrayOf(name))
+    /** GC'den korumak için aktif callback'leri burada tutuyoruz. */
+    private val activeCallbacks: MutableList<DispatchWorkFn> =
+        Collections.synchronizedList(mutableListOf())
+
+    private val sysLib by lazy { NativeLibrary.getInstance("System") }
+    private val cgLib  by lazy { NativeLibrary.getInstance("CoreGraphics") }
+    private val objcLib by lazy { NativeLibrary.getInstance("objc") }
+
+    // _dispatch_main_q: AppKit main thread'in GCD kuyruğu (struct; getGlobalVariableAddress = adres = kuyruk ptr)
+    private val mainQueuePtr: Pointer by lazy { sysLib.getGlobalVariableAddress("_dispatch_main_q") }
+    private val dispatchAsyncF by lazy { sysLib.getFunction("dispatch_async_f") }
+    private val cgLevelForKey  by lazy { cgLib.getFunction("CGWindowLevelForKey") }
+    private val objcSend       by lazy { objcLib.getFunction("objc_msgSend") }
+    private val objcGetCls     by lazy { objcLib.getFunction("objc_getClass") }
+    private val selReg         by lazy { objcLib.getFunction("sel_registerName") }
+
+    private fun cls(n: String): Pointer? = objcGetCls.invokePointer(arrayOf(n))
+    private fun sel(n: String): Pointer? = selReg.invokePointer(arrayOf(n))
     private fun msgP(r: Pointer?, s: Pointer?): Pointer? = objcSend.invokePointer(arrayOf(r, s))
     private fun msgP(r: Pointer?, s: Pointer?, a: Long): Pointer? = objcSend.invokePointer(arrayOf(r, s, a))
     private fun msgL(r: Pointer?, s: Pointer?): Long = objcSend.invokeLong(arrayOf(r, s))
     private fun msgI(r: Pointer?, s: Pointer?): Int = objcSend.invokeInt(arrayOf(r, s))
     private fun msgVL(r: Pointer?, s: Pointer?, a: Long) = objcSend.invokeVoid(arrayOf(r, s, a))
-    private fun msgVI(r: Pointer?, s: Pointer?, a: Int) = objcSend.invokeVoid(arrayOf(r, s, a))
+    private fun msgVI(r: Pointer?, s: Pointer?, a: Int)  = objcSend.invokeVoid(arrayOf(r, s, a))
 
     // ── Genel API ────────────────────────────────────────────────────────────
 
-    /** EDT'den çağrılmalı. Başarılıysa true; hata varsa lastError dolar. */
+    /** EDT'den çağrılmalı. start()'tan sonra NSWindow config async tamamlanır. */
     fun start(state: SceneState, fps: Int): Boolean {
         require(SwingUtilities.isEventDispatchThread()) { "start() EDT'den çağrılmalı" }
         if (!isMac) { lastError = "macOS değil"; return false }
         stop()
         lastError = null
         _frameCount.set(0)
+        lastLevel = Int.MIN_VALUE
 
         val screens = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
         for ((i, dev) in screens.withIndex()) {
             val sw = ScreenWin(i, dev.defaultConfiguration.bounds, state, fps)
-            try {
-                sw.create()
-            } catch (e: Exception) {
-                lastError = "Ekran $i kurulamadı: ${e.message}"
-                stop()
-                return false
+            try { sw.create() } catch (e: Exception) {
+                lastError = "Ekran $i kurulamadı: ${e.message}"; stop(); return false
             }
             screenWins.add(sw)
         }
@@ -78,7 +98,6 @@ object MacLiveWallpaper {
         return isRunning
     }
 
-    /** Herhangi bir thread'den çağrılabilir. */
     fun stop() {
         val copy = synchronized(screenWins) { screenWins.toList().also { screenWins.clear() } }
         val doDispose = { copy.forEach { it.dispose() }; isRunning = false }
@@ -86,13 +105,42 @@ object MacLiveWallpaper {
         else SwingUtilities.invokeLater(doDispose)
     }
 
-    // ── NSWindow konfigürasyonu ──────────────────────────────────────────────
+    // ── dispatch_async_f → AppKit main thread ───────────────────────────────
 
     /**
-     * NSApp.windows içinden [title] başlıklı pencereyi bulur, seviye + davranış ayarlar.
-     * EDT'de çağrılmalı (macOS'ta EDT = AppKit main thread).
+     * block'u AppKit main thread'de çalıştırır.
+     * BACKGROUND thread'den çağrılmalı (EDT değil!).
+     * -XstartOnFirstThread + CFRunLoopRun() sayesinde dispatch işlenir.
      */
+    private fun runOnMainThread(block: () -> Unit) {
+        check(!SwingUtilities.isEventDispatchThread()) { "runOnMainThread EDT'den çağrılamaz" }
+        val latch = CountDownLatch(1)
+        @Volatile var err: Throwable? = null
+
+        val cb = object : DispatchWorkFn {
+            override fun invoke(ctx: Pointer?) {
+                try { block() }
+                catch (t: Throwable) { err = t }
+                finally { activeCallbacks.remove(this); latch.countDown() }
+            }
+        }
+        activeCallbacks.add(cb)                                   // GC koruması
+        dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, cb))
+
+        if (!latch.await(10, TimeUnit.SECONDS)) {
+            activeCallbacks.remove(cb)
+            throw RuntimeException("AppKit main thread 10s içinde yanıt vermedi — CFRunLoopRun çalışıyor mu?")
+        }
+        err?.let { throw RuntimeException("AppKit main thread'de hata: ${it.message}", it) }
+    }
+
+    // ── NSWindow konfigürasyonu ──────────────────────────────────────────────
+
     private fun applyNSWindowConfig(title: String) {
+        // İzleme: bu kod gerçekten AppKit main thread'inde mi?
+        val isMain = msgI(cls("NSThread"), sel("isMainThread"))
+        println("[MacLiveWallpaper] applyNSWindowConfig isMainThread=$isMain title='$title'")
+
         val desktopLevel = cgLevelForKey.invokeInt(arrayOf(CG_DESKTOP_WINDOW_LEVEL_KEY))
         val nsApp = msgP(cls("NSApplication"), sel("sharedApplication"))
             ?: error("NSApplication.sharedApplication döndürmedi")
@@ -107,15 +155,15 @@ object MacLiveWallpaper {
             if (utf8.getString(0, "UTF-8") != title) continue
 
             msgVL(win, sel("setLevel:"), desktopLevel.toLong())
-            msgVI(win, sel("setIgnoresMouseEvents:"), 1)   // YES = 1
+            msgVI(win, sel("setIgnoresMouseEvents:"), 1)   // YES=1
             msgVL(win, sel("setCollectionBehavior:"), BEHAVIOR)
 
             val readLevel = msgI(win, sel("level"))
             lastLevel = readLevel
-            println("[MacLiveWallpaper] '$title' seviye=$readLevel (hedef=$desktopLevel) collectionBehavior=$BEHAVIOR")
+            println("[MacLiveWallpaper] '$title' seviye=$readLevel (hedef=$desktopLevel) behavior=$BEHAVIOR")
             return
         }
-        error("NSWindow '$title' bulunamadı (${count} pencere tarandı)")
+        error("NSWindow '$title' bulunamadı ($count pencere tarandı)")
     }
 
     // ── Ekran penceresi ──────────────────────────────────────────────────────
@@ -149,8 +197,16 @@ object MacLiveWallpaper {
             frame.setLocation(bounds.x, bounds.y)
             frame.isVisible = true
 
-            // Native peer hazır olduktan sonra NSWindow konfigürasyonu (EDT'de)
-            SwingUtilities.invokeLater { applyNSWindowConfig(title) }
+            // NSWindow konfigürasyonu: background thread → dispatch → AppKit main thread
+            Thread({
+                try {
+                    runOnMainThread { applyNSWindowConfig(title) }
+                } catch (e: Exception) {
+                    lastError = "NSWindow config başarısız (ekran $index): ${e.message}"
+                    println("[MacLiveWallpaper] HATA: ${e.message}")
+                }
+            }, "nswin-cfg-$index").apply { isDaemon = true }.start()
+
             timer.start()
         }
 

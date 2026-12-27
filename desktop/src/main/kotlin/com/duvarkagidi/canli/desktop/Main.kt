@@ -1,5 +1,6 @@
 package com.duvarkagidi.canli.desktop
 
+import com.sun.jna.NativeLibrary
 import com.duvarkagidi.canli.data.City
 import com.duvarkagidi.canli.data.CityList
 import com.duvarkagidi.canli.data.OpenMeteo
@@ -57,33 +58,54 @@ fun main(args: Array<String>) {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         DesktopApp(background).start()
     }
+    // macOS: -XstartOnFirstThread → main() AppKit main thread'i;
+    // dispatch_async_f callback'lerinin işlenebilmesi için run loop çalışmalı.
+    if (isMac) macRunLoop()
 }
 
-/** Canlı arka planı 10 sn çalıştırır, seviye + kare sayısını yazar; hata varsa kod 1 ile çıkar. */
+/**
+ * --live-test: Canlı modu 10 sn çalıştırır; seviye ve kare sayısını yazar.
+ * -XstartOnFirstThread ile main() AppKit main thread'i olduğu için:
+ *   - invokeLater ile EDT'de start() çağrılır
+ *   - Swing Timer 10s sonra sonuç yazdırır ve çıkar
+ *   - Ana thread macRunLoop() ile event loop'u işler → dispatch_async_f çalışır
+ */
 private fun liveTest() {
     println("[live-test] Başlıyor…")
-    var ok = false
-    SwingUtilities.invokeAndWait {
+    SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
         DesktopSettings.applyTo(state)
-        ok = MacLiveWallpaper.start(state, 30)
+        val ok = MacLiveWallpaper.start(state, 30)
+        if (!ok) {
+            System.err.println("[live-test] HATA: ${MacLiveWallpaper.lastError}")
+            kotlin.system.exitProcess(1)
+        }
+        // 10 saniye sonra sonuç yaz ve çık
+        javax.swing.Timer(10_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                val level = MacLiveWallpaper.lastLevel
+                val frames = MacLiveWallpaper.frameCount
+                println("[live-test] Seviye=$level | Kare=$frames")
+                MacLiveWallpaper.stop()
+                if (level == Int.MIN_VALUE) {
+                    System.err.println("[live-test] HATA: NSWindow seviyesi alınamadı")
+                    kotlin.system.exitProcess(1)
+                }
+                println("[live-test] OK")
+                kotlin.system.exitProcess(0)
+            }
+            start()
+        }
     }
-    if (!ok) {
-        System.err.println("[live-test] HATA: ${MacLiveWallpaper.lastError}")
-        kotlin.system.exitProcess(1)
-    }
-    Thread.sleep(10_000)
-    val level = MacLiveWallpaper.lastLevel
-    val frames = MacLiveWallpaper.frameCount
-    println("[live-test] Seviye=$level | Kare=$frames")
-    MacLiveWallpaper.stop()
-    if (level == Int.MIN_VALUE) {
-        System.err.println("[live-test] HATA: NSWindow seviyesi alınamadı")
-        kotlin.system.exitProcess(1)
-    }
-    println("[live-test] OK")
-    kotlin.system.exitProcess(0)
+    // AppKit main thread run loop — dispatch_async_f callback'lerini işler
+    macRunLoop()
+}
+
+/** macOS AppKit main thread run loop. System.exit ile sonlandırılır. */
+private fun macRunLoop() {
+    NativeLibrary.getInstance("CoreFoundation").getFunction("CFRunLoopRun").invokeVoid(emptyArray())
 }
 
 /**
@@ -132,7 +154,17 @@ class DesktopApp(private val startHidden: Boolean) {
         scheduleWallpaper()
         worker.scheduleWithFixedDelay({ refreshWeather(force = false) }, 0, 5, TimeUnit.MINUTES)
         if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
-        if (isMac && DesktopSettings.liveWallpaperMode) startLiveWallpaper()
+        if (isMac) {
+            if (DesktopSettings.liveStarting) {
+                // Önceki başlatma ObjC exception ile çöktü
+                DesktopSettings.liveWallpaperMode = false
+                DesktopSettings.markLiveStarting(false)
+                liveWallpaperBox.isSelected = false
+                liveStatusLabel.text = "<html><font color=red>Önceki oturumda canlı mod çöktü — devre dışı bırakıldı</font></html>"
+            } else if (DesktopSettings.liveWallpaperMode) {
+                startLiveWallpaper()
+            }
+        }
     }
 
     private fun buildWindow() {
@@ -250,8 +282,10 @@ class DesktopApp(private val startHidden: Boolean) {
 
     /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
     private fun startLiveWallpaper() {
+        DesktopSettings.markLiveStarting(true)   // ObjC exception crash guard
         val ok = MacLiveWallpaper.start(state, DesktopSettings.fps)
         if (!ok) {
+            DesktopSettings.markLiveStarting(false)
             liveWallpaperBox.isSelected = false
             DesktopSettings.liveWallpaperMode = false
             liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
@@ -259,6 +293,11 @@ class DesktopApp(private val startHidden: Boolean) {
         } else {
             liveStatusLabel.text = ""
             wallpaperTask?.cancel(false); wallpaperTask = null
+            // 5 saniye sorunsuz çalışırsa crash guard kaldır
+            Thread({
+                Thread.sleep(5_000)
+                if (MacLiveWallpaper.isRunning) DesktopSettings.markLiveStarting(false)
+            }, "live-start-guard").apply { isDaemon = true }.start()
         }
     }
 

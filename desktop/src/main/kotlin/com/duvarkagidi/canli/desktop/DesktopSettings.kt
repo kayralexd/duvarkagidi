@@ -46,6 +46,13 @@ object DesktopSettings {
         get() = p.getBoolean("live_wallpaper_mode", false)
         set(v) = p.putBoolean("live_wallpaper_mode", v)
 
+    /** Crash guard: canlı mod başlarken true yazılır, 5s sorunsuz çalışınca silinir. */
+    val liveStarting: Boolean get() = p.getBoolean("live_starting", false)
+    fun markLiveStarting(on: Boolean) {
+        if (on) p.putBoolean("live_starting", true) else p.remove("live_starting")
+        try { p.flush() } catch (_: Exception) {}
+    }
+
     // Hava önbelleği
     val hasWeather get() = p.getLong("w_time", 0L) > 0L
     val weatherTimeMs get() = p.getLong("w_time", 0L)

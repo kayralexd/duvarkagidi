@@ -53,7 +53,11 @@ sourceSets {
 
 application {
     mainClass.set("com.duvarkagidi.canli.desktop.MainKt")
-    applicationDefaultJvmArgs = listOf("-Dfile.encoding=UTF-8")
+    applicationDefaultJvmArgs = buildList {
+        add("-Dfile.encoding=UTF-8")
+        // macOS: main() AppKit main thread olsun; dispatch_async_f çalışsın
+        if (osName.contains("mac")) add("-XstartOnFirstThread")
+    }
 }
 
 tasks.jar {

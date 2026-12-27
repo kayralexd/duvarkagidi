@@ -154,9 +154,16 @@ jobs:
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
         run: |
-          desktop/build/install/desktop/bin/desktop --live-test 2>&1 | tee live-test.log
-          echo "exit_code=${PIPESTATUS[0]}" >> live-test.log
+          set -o pipefail
+          desktop/build/install/desktop/bin/desktop --live-test > live-test.log 2>&1 &
+          APP_PID=$!
+          sleep 5
           screencapture -x mac-live-test.png || true
+          wait $APP_PID
+          EXIT_CODE=$?
+          echo "exit_code=$EXIT_CODE" >> live-test.log
+          cat live-test.log
+          exit $EXIT_CODE
 
       - uses: actions/upload-artifact@v4
         if: startsWith(matrix.label, 'macos')
