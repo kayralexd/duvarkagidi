@@ -40,6 +40,11 @@ object Ui {
         return GradientDrawable().apply { cornerRadius = r; setColor(color) }
     }
 
+    /** RadioButton ve CheckBox'u tema rengiyle boyar. */
+    fun tintCompoundButton(view: android.widget.CompoundButton, color: Int) {
+        view.buttonTintList = android.content.res.ColorStateList.valueOf(color)
+    }
+
     fun ripple(base: GradientDrawable, rippleColor: Int): RippleDrawable =
         RippleDrawable(android.content.res.ColorStateList.valueOf(rippleColor), base, null)
 

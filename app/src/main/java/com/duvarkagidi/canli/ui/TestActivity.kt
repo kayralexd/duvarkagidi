@@ -110,6 +110,8 @@ class TestActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
         }
+        controls.addView(Ui.topBar(this, "Test ekranı", Ui.isDark(this)),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         infoText = TextView(this).apply { textSize = 14f; setPadding(0, 0, 0, pad / 2) }
         controls.addView(infoText)
 

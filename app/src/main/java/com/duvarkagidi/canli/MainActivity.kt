@@ -38,14 +38,18 @@ import kotlin.math.roundToInt
 /** Ana ekran: konum, hava, sahne, akıcılık, duvar kâğıdı ayarı ve test ekranı. */
 class MainActivity : Activity() {
     private lateinit var cityText: TextView
+    private lateinit var tempText: TextView
     private lateinit var weatherText: TextView
+    private lateinit var weatherDetailText: TextView
     private lateinit var testNote: TextView
+    private lateinit var testSection: LinearLayout
     private lateinit var sceneText: TextView
     private lateinit var locationBox: CheckBox
     private val appPrefs by lazy { AppSettings.prefs(this) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> runOnUiThread { updateUi() } }
     private var updatingUi = false
     private lateinit var scrollRoot: ScrollView
+    private var subtitleTapCount = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -70,6 +74,14 @@ class MainActivity : Activity() {
                 textSize = 13f
                 setTextColor(Ui.textSecondary(dark))
                 gravity = Gravity.CENTER
+                // 5 kez dokunulunca test bölümü açılır
+                setOnClickListener {
+                    subtitleTapCount++
+                    if (subtitleTapCount >= 5) {
+                        testSection.visibility = View.VISIBLE
+                        subtitleTapCount = 0
+                    }
+                }
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also {
                 it.bottomMargin = (20 * dp).toInt()
             })
@@ -89,25 +101,48 @@ class MainActivity : Activity() {
                 }
                 addView(cityText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-                weatherText = TextView(this@MainActivity).apply {
-                    textSize = 14f
-                    setTextColor(Ui.textSecondary(dark))
-                    setPadding(0, (6 * dp).toInt(), 0, (10 * dp).toInt())
+                // Sıcaklık + hava satırı
+                val tempRow = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.BOTTOM
+                    setPadding(0, (8 * dp).toInt(), 0, (2 * dp).toInt())
                 }
-                addView(weatherText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                tempText = TextView(this@MainActivity).apply {
+                    textSize = 40f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Ui.textPrimary(dark))
+                }
+                weatherText = TextView(this@MainActivity).apply {
+                    textSize = 16f
+                    setTextColor(Ui.textSecondary(dark))
+                    setPadding((10 * dp).toInt(), 0, 0, (6 * dp).toInt())
+                }
+                tempRow.addView(tempText)
+                tempRow.addView(weatherText)
+                addView(tempRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+                // Rüzgâr + güncelleme zamanı
+                weatherDetailText = TextView(this@MainActivity).apply {
+                    textSize = 12f
+                    setTextColor(Ui.textSecondary(dark))
+                    setPadding(0, 0, 0, (10 * dp).toInt())
+                }
+                addView(weatherDetailText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
                 locationBox = CheckBox(this@MainActivity).apply {
                     text = "Konumumu kullan (yaklaşık konum)"
                     setTextColor(Ui.textPrimary(dark))
                     setOnCheckedChangeListener { _, checked -> if (!updatingUi) onLocationToggled(checked) }
+                    Ui.tintCompoundButton(this, Ui.accent(dark))
                 }
                 addView(locationBox)
                 addView(Ui.secondaryButton(this@MainActivity, "Şehri elle seç", dark) {
                     startActivity(Intent(this@MainActivity, CityActivity::class.java))
                 })
+                // Biraz daha boşluk
                 addView(Ui.secondaryButton(this@MainActivity, "Havayı şimdi yenile", dark) {
                     refreshNow()
-                })
+                }.also { it.layoutParams = (it.layoutParams as LinearLayout.LayoutParams).also { lp -> lp.topMargin = (12 * dp).toInt() } })
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
             // ── Görünüm kartı ─────────────────────────────────────────────
@@ -124,7 +159,7 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
             // ── Akıcılık kartı ────────────────────────────────────────────
-            addView(Ui.sectionHeader(this@MainActivity, "AKICİLIK VE PİL", dark))
+            addView(Ui.sectionHeader(this@MainActivity, "AKICILIK VE P\u0130L", dark))
             addView(Ui.card(this@MainActivity, dark) {
                 val group = RadioGroup(this@MainActivity)
                 val options = listOf(
@@ -139,6 +174,7 @@ class MainActivity : Activity() {
                         text = label
                         setTextColor(Ui.textPrimary(dark))
                         isChecked = fps == current
+                        Ui.tintCompoundButton(this, Ui.accent(dark))
                         setOnClickListener { AppSettings.setFps(this@MainActivity, fps) }
                     })
                 }
@@ -165,9 +201,10 @@ class MainActivity : Activity() {
                 addView(dedicBox)
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
-            // ── Test kartı ────────────────────────────────────────────────
-            addView(Ui.sectionHeader(this@MainActivity, "DENEME", dark))
-            addView(Ui.card(this@MainActivity, dark) {
+            // ── Test kartı (başlangıçta gizli, "Canlı Manzara"ya 5 kez dokununca açılır) ──
+            val testHeader = Ui.sectionHeader(this@MainActivity, "DENEME", dark).also { it.visibility = View.GONE }
+            addView(testHeader)
+            val testCard = Ui.card(this@MainActivity, dark) {
                 addView(Ui.secondaryButton(this@MainActivity, "Test ekranı", dark) {
                     startActivity(Intent(this@MainActivity, TestActivity::class.java))
                 })
@@ -179,7 +216,14 @@ class MainActivity : Activity() {
                     visibility = View.GONE
                 }
                 addView(testNote, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            testSection = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+                addView(testHeader.also { it.visibility = View.VISIBLE })
+                addView(testCard, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }
+            addView(testSection, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
             // ── Dipnot ────────────────────────────────────────────────────
             addView(TextView(this@MainActivity).apply {
@@ -265,13 +309,18 @@ class MainActivity : Activity() {
         updatingUi = false
         cityText.text = (if (AppSettings.useLocation(p)) "📍 " else "") + AppSettings.cityLabel(p)
         sceneText.text = "Seçili sahne: ${AppSettings.scene(p).label}"
-        weatherText.text = if (AppSettings.hasWeather(p)) {
+        if (AppSettings.hasWeather(p)) {
             val ageMin = ((System.currentTimeMillis() - AppSettings.weatherTimeMs(p)) / 60_000L).toInt()
             val time = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(AppSettings.weatherTimeMs(p)))
-            "${AppSettings.temperature(p).roundToInt()}°C · ${AppSettings.weather(p).label} · " +
-                "rüzgâr ${AppSettings.wind(p).roundToInt()} km/sa · " +
-                (if (ageMin < 1) "az önce" else "$time ($ageMin dk)")
-        } else "Hava verisi bekleniyor…"
+            tempText.text = "${AppSettings.temperature(p).roundToInt()}°"
+            weatherText.text = AppSettings.weather(p).label
+            weatherDetailText.text = "Rüzgâr ${AppSettings.wind(p).roundToInt()} km/sa · " +
+                if (ageMin < 1) "az önce güncellendi" else "$time ($ageMin dk önce)"
+        } else {
+            tempText.text = "—"
+            weatherText.text = "Veri yok"
+            weatherDetailText.text = "Hava verisi bekleniyor…"
+        }
         testNote.visibility = if (TestSettings.isEnabled(this)) View.VISIBLE else View.GONE
     }
 
