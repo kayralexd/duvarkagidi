@@ -51,11 +51,39 @@ import javax.swing.UIManager
 import kotlin.math.roundToInt
 
 fun main(args: Array<String>) {
+    if ("--live-test" in args) { liveTest(); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         DesktopApp(background).start()
     }
+}
+
+/** Canlı arka planı 10 sn çalıştırır, seviye + kare sayısını yazar; hata varsa kod 1 ile çıkar. */
+private fun liveTest() {
+    println("[live-test] Başlıyor…")
+    var ok = false
+    SwingUtilities.invokeAndWait {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        val state = SceneState()
+        DesktopSettings.applyTo(state)
+        ok = MacLiveWallpaper.start(state, 30)
+    }
+    if (!ok) {
+        System.err.println("[live-test] HATA: ${MacLiveWallpaper.lastError}")
+        kotlin.system.exitProcess(1)
+    }
+    Thread.sleep(10_000)
+    val level = MacLiveWallpaper.lastLevel
+    val frames = MacLiveWallpaper.frameCount
+    println("[live-test] Seviye=$level | Kare=$frames")
+    MacLiveWallpaper.stop()
+    if (level == Int.MIN_VALUE) {
+        System.err.println("[live-test] HATA: NSWindow seviyesi alınamadı")
+        kotlin.system.exitProcess(1)
+    }
+    println("[live-test] OK")
+    kotlin.system.exitProcess(0)
 }
 
 /**
@@ -83,6 +111,8 @@ class DesktopApp(private val startHidden: Boolean) {
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
     private val dedicationBox = JCheckBox("İthaf yazısını göster")
+    private val liveWallpaperBox = JCheckBox("Canlı arka plan (deneysel)")
+    private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
 
@@ -102,6 +132,7 @@ class DesktopApp(private val startHidden: Boolean) {
         scheduleWallpaper()
         worker.scheduleWithFixedDelay({ refreshWeather(force = false) }, 0, 5, TimeUnit.MINUTES)
         if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
+        if (isMac && DesktopSettings.liveWallpaperMode) toggleLiveWallpaper()
     }
 
     private fun buildWindow() {
@@ -138,6 +169,7 @@ class DesktopApp(private val startHidden: Boolean) {
         row2.add(autostartBox)
         row2.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
         row2.add(dedicationBox)
+        if (isMac) { row2.add(liveWallpaperBox); row2.add(liveStatusLabel) }
         controls.add(row1); controls.add(row2)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
@@ -177,6 +209,10 @@ class DesktopApp(private val startHidden: Boolean) {
             DesktopSettings.showDedication = dedicationBox.isSelected
             DesktopSettings.applyTo(state)
         }
+        if (isMac) {
+            liveWallpaperBox.isSelected = DesktopSettings.liveWallpaperMode
+            liveWallpaperBox.addActionListener { toggleLiveWallpaper() }
+        }
 
         frame.contentPane.layout = BorderLayout()
         frame.contentPane.add(layer, BorderLayout.CENTER)
@@ -206,7 +242,32 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
+    private fun toggleLiveWallpaper() {
+        val on = liveWallpaperBox.isSelected
+        DesktopSettings.liveWallpaperMode = on
+        if (on) {
+            val ok = MacLiveWallpaper.start(state, DesktopSettings.fps)
+            if (!ok) {
+                liveWallpaperBox.isSelected = false
+                DesktopSettings.liveWallpaperMode = false
+                val err = MacLiveWallpaper.lastError ?: "Bilinmeyen hata"
+                liveStatusLabel.text = "<html><font color=red>$err</font></html>"
+                // Hata durumunda mevcut JPEG modunu etkin tut
+                scheduleWallpaper()
+            } else {
+                liveStatusLabel.text = ""
+                // Canlı mod açıkken JPEG zamanlayıcısı gerekmez
+                wallpaperTask?.cancel(false); wallpaperTask = null
+            }
+        } else {
+            MacLiveWallpaper.stop()
+            liveStatusLabel.text = ""
+            scheduleWallpaper()
+        }
+    }
+
     private fun exit() {
+        MacLiveWallpaper.stop()
         tray?.let { SystemTray.getSystemTray().remove(it) }
         worker.shutdownNow()
         frame.dispose()

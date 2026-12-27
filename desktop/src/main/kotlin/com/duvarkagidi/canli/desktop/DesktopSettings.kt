@@ -41,6 +41,10 @@ object DesktopSettings {
     var showDedication: Boolean
         get() = p.getBoolean("show_dedication", true)
         set(v) = p.putBoolean("show_dedication", v)
+    /** Canlı arka plan modu (macOS deneysel); varsayılan kapalı */
+    var liveWallpaperMode: Boolean
+        get() = p.getBoolean("live_wallpaper_mode", false)
+        set(v) = p.putBoolean("live_wallpaper_mode", v)
 
     // Hava önbelleği
     val hasWeather get() = p.getLong("w_time", 0L) > 0L
