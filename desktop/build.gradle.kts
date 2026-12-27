@@ -45,6 +45,7 @@ sourceSets {
                 "com/duvarkagidi/canli/astro/**",
                 "com/duvarkagidi/canli/data/OpenMeteo.kt",
                 "com/duvarkagidi/canli/data/WeatherCodes.kt",
+                "com/duvarkagidi/canli/data/CityList.kt",
             )
         }
     }

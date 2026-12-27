@@ -54,6 +54,13 @@ class MainActivity : Activity() {
             setPadding(pad, pad, pad, pad)
         }
         layout.addView(TextView(this).apply {
+            text = "Tuğçe hocama"
+            textSize = 22f
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            gravity = android.view.Gravity.CENTER
+            setPadding(0, 0, 0, pad / 3)
+        })
+        layout.addView(TextView(this).apply {
             setText(R.string.intro)
             textSize = 15f
             setPadding(0, 0, 0, pad / 2)

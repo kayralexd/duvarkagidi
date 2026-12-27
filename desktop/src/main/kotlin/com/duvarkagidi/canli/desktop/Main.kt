@@ -1,6 +1,7 @@
 package com.duvarkagidi.canli.desktop
 
 import com.duvarkagidi.canli.data.City
+import com.duvarkagidi.canli.data.CityList
 import com.duvarkagidi.canli.data.OpenMeteo
 import com.duvarkagidi.canli.scene.SceneId
 import com.duvarkagidi.canli.scene.SceneRenderer
@@ -65,7 +66,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private val state = SceneState()
     private val renderer = SceneRenderer(state)
     private val layer = SkiaLayer()
-    private val frame = JFrame("Canlı Manzara")
+    private val frame = JFrame("Tuğçe hocama · Canlı Manzara")
     private val worker = Executors.newSingleThreadScheduledExecutor { r -> Thread(r, "arka-plan").apply { isDaemon = true } }
     private var wallpaperTask: ScheduledFuture<*>? = null
     private var tray: TrayIcon? = null
@@ -296,49 +297,73 @@ class DesktopApp(private val startHidden: Boolean) {
         val field = JTextField(22)
         val model = DefaultListModel<String>()
         val list = JList(model)
-        var results: List<City> = emptyList()
+        var displayed: List<City> = emptyList()
         val status = JLabel(" ")
-        fun search() {
+
+        fun showLocal(query: String) {
+            val r = CityList.search(query)
+            displayed = r
+            model.clear()
+            r.forEach { model.addElement(it.label) }
+            status.text = if (query.length >= 2)
+                "${r.size} yerel sonuç · \"Çevrimiçi ara\" ile daha fazlasını bul"
+            else
+                "${r.size} şehir · aramak için yazmaya başla"
+        }
+
+        fun searchOnline() {
             val q = field.text.trim()
             if (q.length < 2) return
-            status.text = "Aranıyor…"
+            status.text = "Çevrimiçi aranıyor…"
             worker.execute {
                 val r = try { OpenMeteo.searchCity(q) } catch (_: Exception) { null }
                 SwingUtilities.invokeLater {
-                    results = r ?: emptyList()
+                    val local = CityList.search(q)
+                    val onlineOnly = r?.filter { o -> local.none { l -> l.name == o.name && l.country == o.country } } ?: emptyList()
+                    val merged = local + onlineOnly
+                    displayed = merged
                     model.clear()
-                    results.forEach { model.addElement(it.label) }
+                    merged.forEach { model.addElement(it.label) }
                     status.text = when {
-                        r == null -> "Arama yapılamadı. İnternet bağlantısını kontrol et."
-                        r.isEmpty() -> "Sonuç bulunamadı."
-                        else -> " "
+                        r == null -> "${local.size} yerel sonuç (çevrimiçi erişilemedi)"
+                        else -> "${merged.size} sonuç (${local.size} yerel + ${onlineOnly.size} çevrimiçi)"
                     }
                 }
             }
         }
+
         fun pick() {
             val i = list.selectedIndex
-            if (i < 0 || i >= results.size) return
-            DesktopSettings.saveCity(results[i])
+            if (i < 0 || i >= displayed.size) return
+            DesktopSettings.saveCity(displayed[i])
             DesktopSettings.applyTo(state)
             updateLabels()
             dialog.dispose()
             worker.execute { refreshWeather(force = true) }
         }
-        field.addActionListener { search() }
+
+        field.addActionListener { searchOnline() }
+        field.document.addDocumentListener(object : javax.swing.event.DocumentListener {
+            override fun insertUpdate(e: javax.swing.event.DocumentEvent) = showLocal(field.text)
+            override fun removeUpdate(e: javax.swing.event.DocumentEvent) = showLocal(field.text)
+            override fun changedUpdate(e: javax.swing.event.DocumentEvent) = showLocal(field.text)
+        })
         list.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) { if (e.clickCount == 2) pick() }
         })
+
         val top = JPanel(FlowLayout(FlowLayout.LEFT))
-        top.add(field); top.add(JButton("Ara").apply { addActionListener { search() } })
+        top.add(field)
+        top.add(JButton("Çevrimiçi ara").apply { addActionListener { searchOnline() } })
         val bottom = JPanel(BorderLayout())
         bottom.add(status, BorderLayout.CENTER)
         bottom.add(JButton("Seç").apply { addActionListener { pick() } }, BorderLayout.EAST)
         dialog.contentPane.add(top, BorderLayout.NORTH)
-        dialog.contentPane.add(JScrollPane(list).apply { preferredSize = Dimension(420, 220) }, BorderLayout.CENTER)
+        dialog.contentPane.add(JScrollPane(list).apply { preferredSize = Dimension(420, 300) }, BorderLayout.CENTER)
         dialog.contentPane.add(bottom, BorderLayout.SOUTH)
         dialog.pack()
         dialog.setLocationRelativeTo(frame)
+        showLocal("")
         dialog.isVisible = true
     }
 
