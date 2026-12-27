@@ -24,6 +24,7 @@ object SceneConfig {
             state.temperatureC = TestSettings.DEFAULT_TEMP
             state.windKmh = TestSettings.DEFAULT_WIND
         }
+        state.showDedication = AppSettings.showDedication(app)
         TestSettings.applyOverrides(test, state)
     }
 }

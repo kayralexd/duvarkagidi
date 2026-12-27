@@ -38,6 +38,9 @@ object DesktopSettings {
     var wallpaperMinutes: Int
         get() = p.getInt("wallpaper_minutes", 5)
         set(v) = p.putInt("wallpaper_minutes", v)
+    var showDedication: Boolean
+        get() = p.getBoolean("show_dedication", true)
+        set(v) = p.putBoolean("show_dedication", v)
 
     // Hava önbelleği
     val hasWeather get() = p.getLong("w_time", 0L) > 0L
@@ -74,6 +77,8 @@ object DesktopSettings {
         } else {
             s.weather = Weather.CLEAR; s.temperatureC = 15f; s.windKmh = 10f
         }
+        s.showDedication = showDedication
+        s.navBarHeightPx = 0  // masaüstünde Dock/görev çubuğu çizim alanının dışında
     }
 
     /** Uygulama verileri (arka plan resimleri) için klasör */

@@ -190,6 +190,31 @@ class SceneRenderer(private val state: SceneState) {
         // Saat ve ikonlar okunabilsin diye üstte ve altta hafif koyulaştırma
         canvas.drawRect(0f, 0f, w, h * 0.14f, scrimTop)
         canvas.drawRect(0f, h * 0.80f, w, h, scrimBottom)
+
+        if (state.showDedication) drawDedication(canvas, w, h)
+    }
+
+    private fun drawDedication(canvas: Canvas, w: Float, h: Float) {
+        val navH = state.navBarHeightPx.toFloat()
+        // Boyut ekrana göre ölçekle: kısa kenarın ~3.5%'i, en az 11sp en fazla 22sp
+        val textSize = (sc.minDim * 0.035f).coerceIn(11f, 22f)
+        fill.textSize = textSize
+        fill.textAlign = Paint.Align.CENTER
+        fill.isFakeBoldText = false
+
+        val text = "Tu\u011f\u00e7e hocama"   // Tuğçe hocama; ğ=U+011F, ç=U+00E7
+        val x = w / 2f
+        // Nav bar + dock'un üstünde, biraz boşlukla
+        val bottomPad = navH + textSize * 1.8f
+        val y = h - bottomPad
+
+        // Gölge: koyu yarı saydam, 1-2px offset
+        fill.color = withAlpha(0xFF000000.toInt(), 0.45f)
+        canvas.drawText(text, x + 1f, y + 2f, fill)
+
+        // Ana yazı: beyaz %60 saydam
+        fill.color = withAlpha(0xFFFFFFFF.toInt(), 0.60f)
+        canvas.drawText(text, x, y, fill)
     }
 
     /** Gradyanları yalnızca renk değişince kur; geçişlerde en fazla saniyede 10 kez. */

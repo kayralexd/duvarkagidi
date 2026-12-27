@@ -151,6 +151,20 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
+            // ── İthaf yazısı kartı ────────────────────────────────────────
+            addView(Ui.sectionHeader(this@MainActivity, "DUVAR KÂĞIDI", dark))
+            addView(Ui.card(this@MainActivity, dark) {
+                val dedicBox = CheckBox(this@MainActivity).apply {
+                    text = "\"Tuğçe hocama\" ithaf yazısını göster"
+                    setTextColor(Ui.textPrimary(dark))
+                    isChecked = AppSettings.showDedication(appPrefs)
+                    setOnCheckedChangeListener { _, checked ->
+                        AppSettings.setShowDedication(this@MainActivity, checked)
+                    }
+                }
+                addView(dedicBox)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
             // ── Test kartı ────────────────────────────────────────────────
             addView(Ui.sectionHeader(this@MainActivity, "DENEME", dark))
             addView(Ui.card(this@MainActivity, dark) {

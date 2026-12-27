@@ -82,6 +82,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private val wallpaperBox = JCheckBox("Masaüstü arka planı olarak kullan")
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
+    private val dedicationBox = JCheckBox("İthaf yazısını göster")
     private val controls = JPanel()
     private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
 
@@ -136,6 +137,7 @@ class DesktopApp(private val startHidden: Boolean) {
         row2.add(JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } })
         row2.add(autostartBox)
         row2.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
+        row2.add(dedicationBox)
         controls.add(row1); controls.add(row2)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
@@ -169,6 +171,11 @@ class DesktopApp(private val startHidden: Boolean) {
                 autostartBox.isSelected = !autostartBox.isSelected
                 JOptionPane.showMessageDialog(frame, "Başlangıç ayarı değiştirilemedi.")
             }
+        }
+        dedicationBox.isSelected = DesktopSettings.showDedication
+        dedicationBox.addActionListener {
+            DesktopSettings.showDedication = dedicationBox.isSelected
+            DesktopSettings.applyTo(state)
         }
 
         frame.contentPane.layout = BorderLayout()

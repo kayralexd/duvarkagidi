@@ -25,6 +25,7 @@ object AppSettings {
     private const val K_SCENE = "scene"
     private const val K_USE_LOCATION = "use_location"
     private const val K_FPS = "fps"
+    private const val K_DEDICATION = "show_dedication"
 
     private const val DEFAULT_CITY = "İstanbul"
     private const val DEFAULT_LAT = 41.01
@@ -66,6 +67,11 @@ object AppSettings {
     fun fps(p: SharedPreferences) = p.getInt(K_FPS, 30)
     fun setFps(ctx: Context, fps: Int) {
         prefs(ctx).edit().putInt(K_FPS, fps).apply()
+    }
+
+    fun showDedication(p: SharedPreferences) = p.getBoolean(K_DEDICATION, true)
+    fun setShowDedication(ctx: Context, on: Boolean) {
+        prefs(ctx).edit().putBoolean(K_DEDICATION, on).apply()
     }
 
     fun scene(p: SharedPreferences) = SceneId.fromOrdinal(p.getInt(K_SCENE, 0))

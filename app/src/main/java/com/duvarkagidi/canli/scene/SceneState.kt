@@ -27,6 +27,12 @@ class SceneState {
     /** Sabit bir zamanı göstermek için (test ekranı). -1 = gerçek zaman. */
     @Volatile var timeOverrideMs = -1L
 
+    /** İthaf yazısı ("Tuğçe hocama") duvar kâğıdında gösterilsin mi */
+    @Volatile var showDedication = true
+
+    /** Navigation bar + dock yüksekliği (px); yazı bunun üstüne çizilir */
+    @Volatile var navBarHeightPx = 0
+
     fun currentTimeMs(): Long =
         if (timeOverrideMs >= 0) timeOverrideMs else System.currentTimeMillis()
 }

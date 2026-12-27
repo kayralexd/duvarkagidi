@@ -96,6 +96,12 @@ class SceneWallpaperService : WallpaperService() {
         }
 
         override fun onSurfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+            // Navigation bar yüksekliğini state'e aktar (duvar kâğıdı tam ekran çizilir)
+            val navBarH = try {
+                val resId = resources.getIdentifier("navigation_bar_height", "dimen", "android")
+                if (resId > 0) resources.getDimensionPixelSize(resId) else 0
+            } catch (_: Exception) { 0 }
+            state.navBarHeightPx = navBarH
             handler.post { renderer.setSize(width, height) }
             startLoop()
         }
