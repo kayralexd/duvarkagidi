@@ -141,6 +141,23 @@ jobs:
           esac
           ls -la dist
 
+      - name: Mac canlı arka plan testi
+        if: matrix.label == 'macos'
+        continue-on-error: true
+        run: |
+          desktop/build/install/desktop/bin/desktop --live-test 2>&1 | tee live-test.log
+          echo "exit_code=${PIPESTATUS[0]}" >> live-test.log
+          screencapture -x mac-live-test.png || true
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.label == 'macos'
+        continue-on-error: true
+        with:
+          name: mac-live-test
+          path: |
+            live-test.log
+            mac-live-test.png
+
       - uses: actions/upload-artifact@v4
         with:
           name: dist-${{ matrix.label }}

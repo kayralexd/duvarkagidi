@@ -78,7 +78,12 @@ class CrashActivity : Activity() {
             textSize = 14f
             setTextColor(0xFFCCCCCC.toInt())
             setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { finish() }
+            setOnClickListener {
+                startActivity(android.content.Intent(this@CrashActivity, MainActivity::class.java).apply {
+                    addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                })
+                finish()
+            }
         }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
 
         setContentView(root)
