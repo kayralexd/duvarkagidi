@@ -196,24 +196,24 @@ class SceneRenderer(private val state: SceneState) {
 
     private fun drawDedication(canvas: Canvas, w: Float, h: Float) {
         val navH = state.navBarHeightPx.toFloat()
-        // Boyut ekrana göre ölçekle: kısa kenarın ~3.5%'i, en az 11sp en fazla 22sp
-        val textSize = (sc.minDim * 0.035f).coerceIn(11f, 22f)
+        // Boyut: kısa kenarın ~4.75%'i (%35 büyütüldü), en az 15sp en fazla 30sp
+        val textSize = (sc.minDim * 0.0475f).coerceIn(15f, 30f)
         fill.textSize = textSize
         fill.textAlign = Paint.Align.CENTER
         fill.isFakeBoldText = false
 
         val text = "Tu\u011f\u00e7e hocama"   // Tuğçe hocama; ğ=U+011F, ç=U+00E7
         val x = w / 2f
-        // Nav bar + dock'un üstünde, biraz boşlukla
-        val bottomPad = navH + textSize * 1.8f
+        // Nav bar / Dock'un üstünde; yazının kendisi için 2 satır yüksekliği boşluk
+        val bottomPad = navH + textSize * 2.2f
         val y = h - bottomPad
 
-        // Gölge: koyu yarı saydam, 1-2px offset
-        fill.color = withAlpha(0xFF000000.toInt(), 0.45f)
+        // Gölge: koyu yarı saydam
+        fill.color = withAlpha(0xFF000000.toInt(), 0.50f)
         canvas.drawText(text, x + 1f, y + 2f, fill)
 
-        // Ana yazı: beyaz %60 saydam
-        fill.color = withAlpha(0xFFFFFFFF.toInt(), 0.60f)
+        // Ana yazı: beyaz %80 saydam
+        fill.color = withAlpha(0xFFFFFFFF.toInt(), 0.80f)
         canvas.drawText(text, x, y, fill)
     }
 
