@@ -166,6 +166,7 @@ class TestActivity : Activity() {
             root.addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
         }
         setContentView(root)
+        Ui.applyInsets(this, root)
 
         loadSaved()
     }

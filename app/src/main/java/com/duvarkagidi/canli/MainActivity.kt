@@ -13,7 +13,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.LinearLayout
 import android.widget.RadioButton
@@ -29,105 +28,163 @@ import com.duvarkagidi.canli.settings.WeatherUpdater
 import com.duvarkagidi.canli.ui.CityActivity
 import com.duvarkagidi.canli.ui.SceneActivity
 import com.duvarkagidi.canli.ui.TestActivity
+import com.duvarkagidi.canli.ui.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Ana ekran: konum, hava, sahne, akıcılık, duvar kâğıdını ayarlama ve test ekranı. */
+/** Ana ekran: konum, hava, sahne, akıcılık, duvar kâğıdı ayarı ve test ekranı. */
 class MainActivity : Activity() {
     private lateinit var cityText: TextView
     private lateinit var weatherText: TextView
     private lateinit var testNote: TextView
-    private lateinit var sceneButton: Button
+    private lateinit var sceneText: TextView
     private lateinit var locationBox: CheckBox
     private val appPrefs by lazy { AppSettings.prefs(this) }
     private val listener = SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> runOnUiThread { updateUi() } }
     private var updatingUi = false
-    private var pad = 0
+    private lateinit var scrollRoot: ScrollView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        pad = (20 * resources.displayMetrics.density).toInt()
+        val dark = Ui.isDark(this)
+        val dp = resources.displayMetrics.density
+        val p = (16 * dp).toInt()
 
-        // Tablette taşmayı önle: ekran genişliği 600dp'yi aşarsa içeriği kısıtla
-        val screenW = resources.displayMetrics.widthPixels
-        val maxW = minOf(screenW, (600 * resources.displayMetrics.density).toInt())
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(pad, pad, pad, pad + pad / 2)
-        }
-        layout.addView(TextView(this).apply {
-            text = "Tuğçe hocama"
-            textSize = 22f
-            setTypeface(typeface, android.graphics.Typeface.BOLD)
-            gravity = android.view.Gravity.CENTER
-            setPadding(0, 0, 0, pad / 3)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        layout.addView(TextView(this).apply {
-            setText(R.string.intro)
-            textSize = 15f
-            setPadding(0, 0, 0, pad / 2)
-        }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        layout.addView(button(getString(R.string.set_wallpaper)) { openWallpaperPicker() })
+        scrollRoot = Ui.centeredScroll(this, dark) {
 
-        // Konum ve hava
-        layout.addView(header("Konum ve hava"))
-        cityText = TextView(this).apply { textSize = 19f }
-        layout.addView(cityText)
-        weatherText = TextView(this).apply { textSize = 14f; setPadding(0, pad / 5, 0, pad / 3) }
-        layout.addView(weatherText)
-        locationBox = CheckBox(this).apply {
-            text = "Konumumu kullan (yaklaşık konum)"
-            setOnCheckedChangeListener { _, checked -> if (!updatingUi) onLocationToggled(checked) }
-        }
-        layout.addView(locationBox)
-        layout.addView(button("Şehri elle seç") { startActivity(Intent(this, CityActivity::class.java)) })
-        layout.addView(button("Havayı şimdi yenile") { refreshNow() })
-
-        // Görünüm
-        layout.addView(header("Görünüm"))
-        sceneButton = button("Sahne") { startActivity(Intent(this, SceneActivity::class.java)) }
-        layout.addView(sceneButton)
-
-        // Akıcılık ve pil
-        layout.addView(header("Akıcılık ve pil"))
-        val group = RadioGroup(this)
-        val options = listOf(30 to "Akıcı (30 kare/sn)", 20 to "Dengeli (20 kare/sn)", 12 to "Pil dostu (12 kare/sn)")
-        val current = AppSettings.fps(appPrefs)
-        for ((fps, label) in options) {
-            group.addView(RadioButton(this).apply {
-                id = View.generateViewId()
-                text = label
-                isChecked = fps == current
-                setOnClickListener { AppSettings.setFps(this@MainActivity, fps) }
+            // ── Başlık ────────────────────────────────────────────────────
+            addView(TextView(this@MainActivity).apply {
+                text = "Tuğçe hocama"
+                textSize = 26f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Ui.textPrimary(dark))
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also {
+                it.bottomMargin = (2 * dp).toInt()
             })
-        }
-        layout.addView(group)
-        layout.addView(note("Duvar kâğıdı yalnızca ekran görünürken çizilir. Pil tasarrufu modunda kendiliğinden yavaşlar."))
+            addView(TextView(this@MainActivity).apply {
+                text = "Canlı Manzara"
+                textSize = 13f
+                setTextColor(Ui.textSecondary(dark))
+                gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).also {
+                it.bottomMargin = (20 * dp).toInt()
+            })
 
-        // Test
-        layout.addView(header("Deneme"))
-        layout.addView(button("Test ekranı") { startActivity(Intent(this, TestActivity::class.java)) })
-        testNote = note("Test modu açık: duvar kâğıdı gerçek hava yerine test ekranındaki ayarları gösteriyor.")
-        layout.addView(testNote)
+            // ── Ana buton ─────────────────────────────────────────────────
+            addView(Ui.primaryButton(this@MainActivity, getString(R.string.set_wallpaper), dark) {
+                openWallpaperPicker()
+            })
 
-        layout.addView(note("Hava verisi: Open-Meteo.com").apply { gravity = Gravity.CENTER; setPadding(0, pad, 0, 0) })
-        // Tablette: içerik maxW genişliğinde, ortada
-        val wrapper = android.widget.FrameLayout(this).apply {
-            addView(layout, android.widget.FrameLayout.LayoutParams(maxW, WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+            // ── Konum ve hava kartı ───────────────────────────────────────
+            addView(Ui.sectionHeader(this@MainActivity, "KONUM VE HAVA", dark))
+            addView(Ui.card(this@MainActivity, dark) {
+                cityText = TextView(this@MainActivity).apply {
+                    textSize = 20f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Ui.textPrimary(dark))
+                }
+                addView(cityText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+                weatherText = TextView(this@MainActivity).apply {
+                    textSize = 14f
+                    setTextColor(Ui.textSecondary(dark))
+                    setPadding(0, (6 * dp).toInt(), 0, (10 * dp).toInt())
+                }
+                addView(weatherText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+                locationBox = CheckBox(this@MainActivity).apply {
+                    text = "Konumumu kullan (yaklaşık konum)"
+                    setTextColor(Ui.textPrimary(dark))
+                    setOnCheckedChangeListener { _, checked -> if (!updatingUi) onLocationToggled(checked) }
+                }
+                addView(locationBox)
+                addView(Ui.secondaryButton(this@MainActivity, "Şehri elle seç", dark) {
+                    startActivity(Intent(this@MainActivity, CityActivity::class.java))
+                })
+                addView(Ui.secondaryButton(this@MainActivity, "Havayı şimdi yenile", dark) {
+                    refreshNow()
+                })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+            // ── Görünüm kartı ─────────────────────────────────────────────
+            addView(Ui.sectionHeader(this@MainActivity, "GÖRÜNÜM", dark))
+            addView(Ui.card(this@MainActivity, dark) {
+                sceneText = TextView(this@MainActivity).apply {
+                    textSize = 15f
+                    setTextColor(Ui.textPrimary(dark))
+                }
+                addView(sceneText, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                addView(Ui.secondaryButton(this@MainActivity, "Sahne seç", dark) {
+                    startActivity(Intent(this@MainActivity, SceneActivity::class.java))
+                })
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+            // ── Akıcılık kartı ────────────────────────────────────────────
+            addView(Ui.sectionHeader(this@MainActivity, "AKICİLIK VE PİL", dark))
+            addView(Ui.card(this@MainActivity, dark) {
+                val group = RadioGroup(this@MainActivity)
+                val options = listOf(
+                    30 to "Akıcı (30 kare/sn)",
+                    20 to "Dengeli (20 kare/sn)",
+                    12 to "Pil dostu (12 kare/sn)"
+                )
+                val current = AppSettings.fps(appPrefs)
+                for ((fps, label) in options) {
+                    group.addView(RadioButton(this@MainActivity).apply {
+                        id = View.generateViewId()
+                        text = label
+                        setTextColor(Ui.textPrimary(dark))
+                        isChecked = fps == current
+                        setOnClickListener { AppSettings.setFps(this@MainActivity, fps) }
+                    })
+                }
+                addView(group)
+                addView(TextView(this@MainActivity).apply {
+                    text = "Duvar kâğıdı yalnızca ekran görünürken çizilir. Pil tasarrufu modunda kendiliğinden yavaşlar."
+                    textSize = 12f
+                    setTextColor(Ui.textSecondary(dark))
+                    setPadding(0, (8 * dp).toInt(), 0, 0)
+                }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+            // ── Test kartı ────────────────────────────────────────────────
+            addView(Ui.sectionHeader(this@MainActivity, "DENEME", dark))
+            addView(Ui.card(this@MainActivity, dark) {
+                addView(Ui.secondaryButton(this@MainActivity, "Test ekranı", dark) {
+                    startActivity(Intent(this@MainActivity, TestActivity::class.java))
+                })
+                testNote = TextView(this@MainActivity).apply {
+                    text = "Test modu açık: duvar kâğıdı gerçek hava yerine test ekranındaki ayarları gösteriyor."
+                    textSize = 12f
+                    setTextColor(0xFFF59E0B.toInt())
+                    setPadding(0, (8 * dp).toInt(), 0, 0)
+                    visibility = View.GONE
+                }
+                addView(testNote, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+            // ── Dipnot ────────────────────────────────────────────────────
+            addView(TextView(this@MainActivity).apply {
+                text = "Hava verisi: Open-Meteo.com"
+                textSize = 11f
+                setTextColor(Ui.textSecondary(dark))
+                gravity = Gravity.CENTER
+                setPadding(0, p, 0, 0)
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        setContentView(ScrollView(this).apply {
-            addView(wrapper, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
-        })
+
+        setContentView(scrollRoot)
+        Ui.applyInsets(this, scrollRoot)
     }
 
     override fun onResume() {
         super.onResume()
         appPrefs.registerOnSharedPreferenceChangeListener(listener)
         updateUi()
-        // Konum açıksa ve izin hâlâ varsa konumu sessizce tazele
         if (AppSettings.useLocation(appPrefs)) {
             if (DeviceLocation.hasPermission(this)) locate(silent = true)
             else AppSettings.setUseLocation(this, false)
@@ -141,10 +198,7 @@ class MainActivity : Activity() {
     }
 
     private fun onLocationToggled(checked: Boolean) {
-        if (!checked) {
-            AppSettings.setUseLocation(this, false)
-            return
-        }
+        if (!checked) { AppSettings.setUseLocation(this, false); return }
         if (DeviceLocation.hasPermission(this)) locate(silent = false)
         else requestPermissions(arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION), REQ_LOCATION)
     }
@@ -152,33 +206,29 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode != REQ_LOCATION) return
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-            locate(silent = false)
-        } else {
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) locate(silent = false)
+        else {
             AppSettings.setUseLocation(this, false)
             updateUi()
             Toast.makeText(this, "Konum izni verilmedi. Şehir seçimi kullanılmaya devam ediyor.", Toast.LENGTH_LONG).show()
         }
     }
 
-    /** Konumu bul, yer adını çöz, şehir olarak kaydet. */
     private fun locate(silent: Boolean) {
         if (!silent) weatherText.text = "Konum bulunuyor…"
         DeviceLocation.request(this) { loc ->
             if (loc == null) {
                 if (!silent) {
-                    Toast.makeText(this, "Konum bulunamadı. Konum servisinin açık olduğundan emin ol; şimdilik seçili şehir kullanılıyor.",
-                        Toast.LENGTH_LONG).show()
+                    Toast.makeText(this, "Konum bulunamadı. Şimdilik seçili şehir kullanılıyor.", Toast.LENGTH_LONG).show()
                     AppSettings.setUseLocation(this, false)
                 }
-                updateUi()
-                return@request
+                updateUi(); return@request
             }
             val lat = DeviceLocation.round(loc.latitude)
             val lon = DeviceLocation.round(loc.longitude)
-            // Aynı yerdeysek (≈3 km) bir şey değiştirme
             if (AppSettings.useLocation(appPrefs) &&
-                abs(AppSettings.latitude(appPrefs) - lat) < 0.03 && abs(AppSettings.longitude(appPrefs) - lon) < 0.03) {
+                abs(AppSettings.latitude(appPrefs) - lat) < 0.03 &&
+                abs(AppSettings.longitude(appPrefs) - lon) < 0.03) {
                 updateUi(); return@request
             }
             Thread {
@@ -200,16 +250,14 @@ class MainActivity : Activity() {
         locationBox.isChecked = AppSettings.useLocation(p)
         updatingUi = false
         cityText.text = (if (AppSettings.useLocation(p)) "📍 " else "") + AppSettings.cityLabel(p)
-        sceneButton.text = "Sahne: ${AppSettings.scene(p).label} (değiştir)"
+        sceneText.text = "Seçili sahne: ${AppSettings.scene(p).label}"
         weatherText.text = if (AppSettings.hasWeather(p)) {
             val ageMin = ((System.currentTimeMillis() - AppSettings.weatherTimeMs(p)) / 60_000L).toInt()
             val time = SimpleDateFormat("HH:mm", Locale("tr", "TR")).format(Date(AppSettings.weatherTimeMs(p)))
             "${AppSettings.temperature(p).roundToInt()}°C · ${AppSettings.weather(p).label} · " +
-                "rüzgâr ${AppSettings.wind(p).roundToInt()} km/sa\n" +
-                (if (ageMin < 1) "Az önce güncellendi" else "Son güncelleme $time ($ageMin dk önce)")
-        } else {
-            "Hava verisi henüz yok: açık hava gösteriliyor."
-        }
+                "rüzgâr ${AppSettings.wind(p).roundToInt()} km/sa · " +
+                (if (ageMin < 1) "az önce" else "$time ($ageMin dk)")
+        } else "Hava verisi bekleniyor…"
         testNote.visibility = if (TestSettings.isEnabled(this)) View.VISIBLE else View.GONE
     }
 
@@ -217,31 +265,10 @@ class MainActivity : Activity() {
         weatherText.text = "Hava verisi alınıyor…"
         WeatherUpdater.refreshIfNeeded(this, force = true) { ok ->
             runOnUiThread {
-                if (!ok) Toast.makeText(this, "Hava verisi alınamadı. İnternet bağlantısını kontrol et.",
-                    Toast.LENGTH_LONG).show()
+                if (!ok) Toast.makeText(this, "Hava verisi alınamadı.", Toast.LENGTH_LONG).show()
                 updateUi()
             }
         }
-    }
-
-    private fun header(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 13f
-        setTypeface(typeface, Typeface.BOLD)
-        setTextColor(0xFF3D7BD9.toInt())
-        setPadding(0, pad, 0, pad / 4)
-    }
-
-    private fun note(text: String) = TextView(this).apply {
-        this.text = text
-        textSize = 12f
-        alpha = 0.8f
-    }
-
-    private fun button(label: String, onClick: () -> Unit) = Button(this).apply {
-        text = label
-        setOnClickListener { onClick() }
-        layoutParams = LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)
     }
 
     private fun openWallpaperPicker() {
@@ -249,18 +276,12 @@ class MainActivity : Activity() {
             WallpaperManager.EXTRA_LIVE_WALLPAPER_COMPONENT,
             ComponentName(this, SceneWallpaperService::class.java)
         )
-        try {
-            startActivity(direct)
-        } catch (e: Exception) {
-            try {
-                startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER))
-            } catch (e2: Exception) {
+        try { startActivity(direct) } catch (_: Exception) {
+            try { startActivity(Intent(WallpaperManager.ACTION_LIVE_WALLPAPER_CHOOSER)) } catch (_: Exception) {
                 Toast.makeText(this, "Duvar kâğıdı seçici açılamadı", Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private companion object {
-        const val REQ_LOCATION = 41
-    }
+    private companion object { const val REQ_LOCATION = 41 }
 }

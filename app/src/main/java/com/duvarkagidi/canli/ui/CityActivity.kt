@@ -1,6 +1,7 @@
 package com.duvarkagidi.canli.ui
 
 import android.app.Activity
+import android.graphics.Typeface
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -11,6 +12,7 @@ import android.view.inputmethod.EditorInfo
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ListView
 import android.widget.TextView
@@ -30,7 +32,7 @@ class CityActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Şehir seç"
+        val dark = Ui.isDark(this)
         val dp = resources.displayMetrics.density
         val pad = (16 * dp).toInt()
 
@@ -38,6 +40,10 @@ class CityActivity : Activity() {
             hint = "Şehir adı ara…"
             isSingleLine = true
             imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setTextColor(Ui.textPrimary(dark))
+            setHintTextColor(Ui.textSecondary(dark))
+            background = Ui.roundRect(Ui.cardColor(dark), 10f, this@CityActivity)
+            setPadding(pad, (10 * dp).toInt(), pad, (10 * dp).toInt())
             setOnEditorActionListener { _, actionId, event ->
                 if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (event != null && event.keyCode == KeyEvent.KEYCODE_ENTER)) {
@@ -45,37 +51,56 @@ class CityActivity : Activity() {
                 } else false
             }
         }
-        val searchBtn = Button(this).apply {
-            text = "Çevrimiçi ara"
-            setOnClickListener { searchOnline() }
+        val onlineBtn = Ui.secondaryButton(this, "Çevrimiçi ara", dark) { searchOnline() }.apply {
+            layoutParams = LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
         }
-        val row = LinearLayout(this).apply {
+        val searchRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
-            addView(searchBtn)
+            addView(onlineBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).also { it.leftMargin = (8 * dp).toInt() })
         }
 
-        status = TextView(this).apply { setPadding(0, pad / 3, 0, pad / 3); textSize = 12f; alpha = 0.75f }
-        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf())
+        status = TextView(this).apply {
+            setPadding(0, (6 * dp).toInt(), 0, (6 * dp).toInt())
+            textSize = 12f
+            setTextColor(Ui.textSecondary(dark))
+        }
+
+        adapter = ArrayAdapter(this, android.R.layout.simple_list_item_1, mutableListOf<String>())
         val list = ListView(this).apply {
             adapter = this@CityActivity.adapter
+            setBackgroundColor(Ui.bgColor(dark))
             setOnItemClickListener { _, _, pos, _ -> choose(displayed[pos]) }
         }
 
-        setContentView(LinearLayout(this).apply {
+        val maxW = Ui.contentWidth(this)
+        val inner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
+            setBackgroundColor(Ui.bgColor(dark))
+
+            addView(Ui.topBar(this@CityActivity, "Şehir seç", dark),
+                LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
             addView(TextView(this@CityActivity).apply {
                 text = "Seçili: " + AppSettings.cityLabel(AppSettings.prefs(this@CityActivity))
                 textSize = 13f
-                setPadding(0, 0, 0, pad / 2)
-            })
-            addView(row, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+                setTextColor(Ui.textSecondary(dark))
+                setPadding(0, 0, 0, (10 * dp).toInt())
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+
+            addView(searchRow, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(status)
             addView(list, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-        })
+        }
 
-        // Listeyi hemen göster; kullanıcı yazarken yerel filtrele
+        val wrapper = FrameLayout(this).apply {
+            setBackgroundColor(Ui.bgColor(dark))
+            addView(inner, FrameLayout.LayoutParams(maxW, MATCH_PARENT, android.view.Gravity.CENTER_HORIZONTAL))
+        }
+        setContentView(wrapper)
+        Ui.applyInsets(this, wrapper)
+
         showLocal("")
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -84,7 +109,6 @@ class CityActivity : Activity() {
         })
     }
 
-    /** Yerleşik listeyi filtrele ve göster (her zaman anlık). */
     private fun showLocal(query: String) {
         ++searchId
         val results = CityList.search(query)
@@ -97,7 +121,6 @@ class CityActivity : Activity() {
             "${results.size} şehir · aramak için yazmaya başla"
     }
 
-    /** Open-Meteo geocoding ile online arama (internet gerektir). */
     private fun searchOnline() {
         val q = input.text.toString().trim()
         if (q.length < 2) { status.text = "En az 2 harf yaz."; return }
@@ -117,7 +140,7 @@ class CityActivity : Activity() {
                 adapter.addAll(merged.map { it.label })
                 status.text = when {
                     found == null -> "${local.size} yerel sonuç (çevrimiçi erişilemedi)"
-                    found.isEmpty() && local.isEmpty() -> "Sonuç bulunamadı."
+                    merged.isEmpty() -> "Sonuç bulunamadı."
                     else -> "${merged.size} sonuç (${local.size} yerel + ${onlineOnly.size} çevrimiçi)"
                 }
             }

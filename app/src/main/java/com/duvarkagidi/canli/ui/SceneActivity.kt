@@ -6,6 +6,7 @@ import android.graphics.Point
 import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
@@ -24,7 +25,7 @@ class SceneActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        title = "Sahne seç"
+        val dark = Ui.isDark(this)
         val dp = resources.displayMetrics.density
         val pad = (12 * dp).toInt()
         val aspect = screenAspect()
@@ -36,10 +37,15 @@ class SceneActivity : Activity() {
         val testPrefs = TestSettings.prefs(this)
         val grid = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Ui.bgColor(dark))
             setPadding(pad, pad, pad, pad)
         }
+        grid.addView(Ui.topBar(this, "Sahne seç", dark),
+            LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         grid.addView(TextView(this).apply {
             text = "Önizlemeler şu anki saati ve havayı gösterir. Seçtiğin sahne duvar kâğıdına hemen uygulanır."
+            textSize = 13f
+            setTextColor(Ui.textSecondary(dark))
             setPadding(pad, 0, pad, pad)
         })
         var row: LinearLayout? = null
@@ -77,7 +83,12 @@ class SceneActivity : Activity() {
         if (SceneId.entries.size % columns != 0) {
             row!!.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
         }
-        setContentView(ScrollView(this).apply { addView(grid, MATCH_PARENT, WRAP_CONTENT) })
+        val scrollRoot = ScrollView(this).apply {
+            setBackgroundColor(Ui.bgColor(dark))
+            addView(grid, MATCH_PARENT, WRAP_CONTENT)
+        }
+        setContentView(scrollRoot)
+        Ui.applyInsets(this, scrollRoot)
         highlight(AppSettings.scene(appPrefs))
     }
 
@@ -87,8 +98,12 @@ class SceneActivity : Activity() {
     }
 
     private fun highlight(selected: SceneId) {
+        val dark = Ui.isDark(this)
         for ((id, card) in cards) {
-            card.setBackgroundColor(if (id == selected) 0xFF3D7BD9.toInt() else Color.TRANSPARENT)
+            card.background = if (id == selected)
+                Ui.roundRect(Ui.accent(dark), 12f, this)
+            else
+                Ui.roundRect(Ui.cardColor(dark), 12f, this)
         }
     }
 
