@@ -63,6 +63,8 @@ jobs:
             label: windows
           - os: macos-latest
             label: macos
+          - os: macos-15-intel
+            label: macos-intel
           - os: ubuntu-latest
             label: linux
     runs-on: ${{ matrix.os }}
@@ -125,11 +127,18 @@ jobs:
                 echo "::warning::Windows kurulum dosyası oluşturulamadı (WiX); yalnızca zip yayımlanacak"
               fi
               ;;
-            macos)
+            macos|macos-intel)
               # macOS sürüm numarası 0 ile başlayamaz
               COMMON[3]="1.${VER#0.}"
+              ARCH_LABEL=$([ "${{ matrix.label }}" = "macos-intel" ] && echo "intel" || echo "apple-silicon")
               jpackage --type dmg "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out
-              cp out/*.dmg "dist/CanliManzara-${NAME}-macos-apple-silicon.dmg"
+              cp out/*.dmg "dist/CanliManzara-${NAME}-macos-${ARCH_LABEL}.dmg"
+              # LSMinimumSystemVersion bilgisi
+              DMG=$(ls out/*.dmg | head -1)
+              hdiutil attach "$DMG" -nobrowse -quiet
+              PLIST=$(find /Volumes/CanliManzara -name Info.plist | head -1)
+              [ -n "$PLIST" ] && echo "LSMinimumSystemVersion: $(defaults read "$PLIST" LSMinimumSystemVersion 2>/dev/null || grep -A1 LSMinimum "$PLIST" | tail -1 | xargs)"
+              hdiutil detach /Volumes/CanliManzara -quiet || true
               ;;
             linux)
               jpackage --type deb "${COMMON[@]}" --icon desktop/build/icons/icon.png --dest out \
@@ -142,7 +151,7 @@ jobs:
           ls -la dist
 
       - name: Mac canlı arka plan testi
-        if: matrix.label == 'macos'
+        if: startsWith(matrix.label, 'macos')
         continue-on-error: true
         run: |
           desktop/build/install/desktop/bin/desktop --live-test 2>&1 | tee live-test.log
@@ -150,10 +159,10 @@ jobs:
           screencapture -x mac-live-test.png || true
 
       - uses: actions/upload-artifact@v4
-        if: matrix.label == 'macos'
+        if: startsWith(matrix.label, 'macos')
         continue-on-error: true
         with:
-          name: mac-live-test
+          name: mac-live-test-${{ matrix.label }}
           path: |
             live-test.log
             mac-live-test.png

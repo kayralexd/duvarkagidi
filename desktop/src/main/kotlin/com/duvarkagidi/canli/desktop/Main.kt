@@ -132,7 +132,7 @@ class DesktopApp(private val startHidden: Boolean) {
         scheduleWallpaper()
         worker.scheduleWithFixedDelay({ refreshWeather(force = false) }, 0, 5, TimeUnit.MINUTES)
         if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
-        if (isMac && DesktopSettings.liveWallpaperMode) toggleLiveWallpaper()
+        if (isMac && DesktopSettings.liveWallpaperMode) startLiveWallpaper()
     }
 
     private fun buildWindow() {
@@ -242,28 +242,31 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
+    /** Checkbox action listener — kullanıcı değiştirdiğinde çağrılır. */
     private fun toggleLiveWallpaper() {
-        val on = liveWallpaperBox.isSelected
-        DesktopSettings.liveWallpaperMode = on
-        if (on) {
-            val ok = MacLiveWallpaper.start(state, DesktopSettings.fps)
-            if (!ok) {
-                liveWallpaperBox.isSelected = false
-                DesktopSettings.liveWallpaperMode = false
-                val err = MacLiveWallpaper.lastError ?: "Bilinmeyen hata"
-                liveStatusLabel.text = "<html><font color=red>$err</font></html>"
-                // Hata durumunda mevcut JPEG modunu etkin tut
-                scheduleWallpaper()
-            } else {
-                liveStatusLabel.text = ""
-                // Canlı mod açıkken JPEG zamanlayıcısı gerekmez
-                wallpaperTask?.cancel(false); wallpaperTask = null
-            }
-        } else {
-            MacLiveWallpaper.stop()
-            liveStatusLabel.text = ""
+        DesktopSettings.liveWallpaperMode = liveWallpaperBox.isSelected
+        if (liveWallpaperBox.isSelected) startLiveWallpaper() else stopLiveWallpaper()
+    }
+
+    /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
+    private fun startLiveWallpaper() {
+        val ok = MacLiveWallpaper.start(state, DesktopSettings.fps)
+        if (!ok) {
+            liveWallpaperBox.isSelected = false
+            DesktopSettings.liveWallpaperMode = false
+            liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
             scheduleWallpaper()
+        } else {
+            liveStatusLabel.text = ""
+            wallpaperTask?.cancel(false); wallpaperTask = null
         }
+    }
+
+    /** Canlı modu durdurur, JPEG modunu yeniden etkinleştirir. */
+    private fun stopLiveWallpaper() {
+        MacLiveWallpaper.stop()
+        liveStatusLabel.text = ""
+        scheduleWallpaper()
     }
 
     private fun exit() {
