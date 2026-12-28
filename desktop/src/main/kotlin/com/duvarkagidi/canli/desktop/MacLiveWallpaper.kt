@@ -44,11 +44,14 @@ object MacLiveWallpaper {
     /** Ekran uykuda veya kilitliyken false; timer bu bayrağı kontrol eder. */
     @Volatile var renderingEnabled = true; private set
     @Volatile private var monitorActive = false
+    /** Dock yüksekliği — 2 sn'de bir güncellenir, her karede JNI çağrısı yapılmaz. */
+    @Volatile var cachedNavBar: Int = 0; private set
 
     fun startMonitor() {
         if (monitorActive) return
         monitorActive = true
         Thread({
+            var navBarTs = 0L
             while (monitorActive) {
                 renderingEnabled = isSessionActive() && !isDisplayAsleep()
                 // Her ekranın NSWindow görünürlüğünü güncelle
@@ -58,6 +61,12 @@ object MacLiveWallpaper {
                         // NSWindowOcclusionStateVisible = 1 << 1 = 2; sıfırsa tam kapalı
                         (msgL(win, sel("occlusionState")) and 2L) == 0L
                     } catch (_: Exception) { false }
+                }
+                // wallpaperNavBar() system call pahalı; 2 sn'de bir yenile
+                val now = System.currentTimeMillis()
+                if (now - navBarTs >= 2000L) {
+                    cachedNavBar = DesktopSettings.wallpaperNavBar()
+                    navBarTs = now
                 }
                 Thread.sleep(100)
             }
@@ -234,7 +243,7 @@ object MacLiveWallpaper {
             renderer.backCache = DesktopBackCache()
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
                 if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
-                state.navBarHeightPx = DesktopSettings.wallpaperNavBar()  // her karede dock boşluğunu güncelle
+                state.navBarHeightPx = cachedNavBar  // monitor thread 2 sn'de bir günceller
                 renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
                 _frameCount.incrementAndGet()
             }
