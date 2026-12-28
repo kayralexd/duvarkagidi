@@ -418,7 +418,8 @@ object MacLiveWallpaper {
         fun dispose() {
             timer.stop()
             keepaliveTimer.stop()
-            activeCallbacks.remove(occlusionCb)
+            // occlusionCb activeCallbacks'ta kalır — bekleyen dispatch GC tarafından toplanmasın.
+            // Monitör nativeWin=null kontrolüyle yeni dispatch yapmayacak; nesne zarasız kalır.
             synchronized(this) { nativeWin = null }  // monitor thread ile atomik
             frame.isVisible = false
             frame.dispose()
