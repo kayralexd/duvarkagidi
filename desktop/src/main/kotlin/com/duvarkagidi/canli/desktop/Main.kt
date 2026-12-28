@@ -212,7 +212,7 @@ private fun liveWindowTest() {
         val winState = SceneState()
         DesktopSettings.applyTo(winState)
         winState.sceneId = SceneId.ISTANBUL
-        val winRenderer = SceneRenderer(winState)
+        val winRenderer = SceneRenderer(winState).also { it.backCache = DesktopBackCache() }
         val winLayer = SkiaLayer()
         var lastW = 0; var lastH = 0
         val skyBg = java.awt.Color(8, 15, 32)
@@ -229,6 +229,7 @@ private fun liveWindowTest() {
         winFrame.contentPane.add(winLayer)
         winFrame.pack()
         winFrame.isVisible = true
+        // Faz 1 (5-10s): pencere aktif — odakta simülasyonu
         val winTimer = Timer(33) { winLayer.needRender() }
         winTimer.start()
         // Canlı arka plan
@@ -240,33 +241,51 @@ private fun liveWindowTest() {
         }
         val arch = System.getProperty("os.arch") ?: "?"
         println("[live-window-test] sahne=${liveState.sceneId} renderApi=${MacLiveWallpaper.renderApi} arch=$arch")
-        var cpuStartNs = 0L
-        var wallStartNs = 0L
-        var framesAt5s = 0
+        var cpuStart1 = 0L; var wallStart1 = 0L; var frames1 = 0
+        var cpuStart2 = 0L; var wallStart2 = 0L; var frames2 = 0
+        // 5s: Faz 1 başlangıcı (pencere aktif)
         javax.swing.Timer(5_000, null).apply {
             isRepeats = false
             addActionListener {
-                framesAt5s = MacLiveWallpaper.frameCount
-                println("[live-window-test] Kare(5s)=$framesAt5s")
-                cpuStartNs = osMXBean?.processCpuTime ?: 0L
-                wallStartNs = System.nanoTime()
+                frames1 = MacLiveWallpaper.frameCount
+                cpuStart1 = osMXBean?.processCpuTime ?: 0L
+                wallStart1 = System.nanoTime()
+                println("[live-window-test] Kare(5s)=$frames1")
             }
             start()
         }
+        // 10s: Faz 1 biter, Faz 2 başlar (pencere pasif — winTimer durdurulur)
+        javax.swing.Timer(10_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                val cpuEnd1 = osMXBean?.processCpuTime ?: 0L
+                val wallEnd1 = System.nanoTime()
+                val liveFrames1 = MacLiveWallpaper.frameCount - frames1
+                frames2 = MacLiveWallpaper.frameCount
+                cpuStart2 = osMXBean?.processCpuTime ?: 0L
+                wallStart2 = System.nanoTime()
+                if (osMXBean != null && wallStart1 > 0L) {
+                    val cpuMs = (cpuEnd1 - cpuStart1) / 1_000_000.0
+                    val wallMs = (wallEnd1 - wallStart1) / 1_000_000.0
+                    val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                    println("[live-window-test] Odakta(5s): CPU=${pct.toInt()}% canlıKare=$liveFrames1")
+                }
+                winTimer.stop()   // pencere animasyonunu durdur (odak dışı simülasyonu)
+            }
+            start()
+        }
+        // 15s: Faz 2 biter, çıkış
         javax.swing.Timer(15_000, null).apply {
             isRepeats = false
             addActionListener {
-                val cpuEndNs = osMXBean?.processCpuTime ?: 0L
-                val wallEndNs = System.nanoTime()
-                val measuredFrames = MacLiveWallpaper.frameCount - framesAt5s
-                if (osMXBean != null && wallStartNs > 0L) {
-                    val cpuMs = (cpuEndNs - cpuStartNs) / 1_000_000.0
-                    val wallMs = (wallEndNs - wallStartNs) / 1_000_000.0
-                    val cpuPct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
-                    val cpuPerFrame = if (measuredFrames > 0) cpuMs / measuredFrames else -1.0
-                    println("[live-window-test] CPU=${cpuPct.toInt()}% kare=$measuredFrames CPU/kare=${"%.2f".format(cpuPerFrame)}ms")
-                } else {
-                    println("[live-window-test] CPU=N/A kare=$measuredFrames")
+                val cpuEnd2 = osMXBean?.processCpuTime ?: 0L
+                val wallEnd2 = System.nanoTime()
+                val liveFrames2 = MacLiveWallpaper.frameCount - frames2
+                if (osMXBean != null && wallStart2 > 0L) {
+                    val cpuMs = (cpuEnd2 - cpuStart2) / 1_000_000.0
+                    val wallMs = (wallEnd2 - wallStart2) / 1_000_000.0
+                    val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                    println("[live-window-test] OdakDışı(5s): CPU=${pct.toInt()}% canlıKare=$liveFrames2")
                 }
                 winTimer.stop(); winFrame.dispose()
                 MacLiveWallpaper.stop(); MacLiveWallpaper.stopMonitor()
@@ -328,6 +347,8 @@ class DesktopApp(private val startHidden: Boolean) {
     private val firstFrameLogged = AtomicBoolean(false)
     /** Önizleme modu açıkken true; state ayarlar yerine preview değerlerini taşır. */
     private var previewActive = false
+    /** Pencere odakta mı? EDT'de güncellenir; frameTimer EDT'de çalıştığından sync gereksiz. */
+    private var windowFocused = true   // başlangıçta odakta sayılır, ilk focus eventi gelince düzelir
 
     private val cityLabel = JLabel()
     private val weatherLabel = JLabel()
@@ -342,7 +363,11 @@ class DesktopApp(private val startHidden: Boolean) {
     private val controls = JPanel()
     private val frameTimer = Timer(33) {
         val displayOk = !isMac || MacLiveWallpaper.renderingEnabled
-        if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0 && displayOk) layer.needRender()
+        // Canlı arka plan açıkken ve pencere arka plandayken (odak yok, önizleme yok) dur
+        val shouldRender = !MacLiveWallpaper.isRunning || windowFocused || previewActive
+        if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0 && displayOk && shouldRender) {
+            layer.needRender()
+        }
     }
 
     fun start() {
@@ -406,6 +431,10 @@ class DesktopApp(private val startHidden: Boolean) {
         frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
         frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(e: WindowEvent) = closeWindow()
+        })
+        frame.addWindowFocusListener(object : java.awt.event.WindowFocusListener {
+            override fun windowGainedFocus(e: WindowEvent) { windowFocused = true }
+            override fun windowLostFocus(e: WindowEvent)  { windowFocused = false }
         })
         layer.preferredSize = Dimension(1024, 580)
         layer.addMouseListener(object : MouseAdapter() {
