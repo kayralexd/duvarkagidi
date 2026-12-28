@@ -81,7 +81,10 @@ object MacLiveWallpaper {
 
     private fun isSessionActive(): Boolean = try {
         val ws = msgP(cls("NSWorkspace"), sel("sharedWorkspace")) ?: return true
-        msgI(ws, sel("isSessionActive")) != 0
+        val selActive = sel("isSessionActive") ?: return true
+        // CI/VM ortamında NSWorkspace bu selektörü desteklemeyebilir; desteklemiyorsa aktif say
+        if (msgIP(ws, sel("respondsToSelector:"), selActive) == 0) return true
+        msgI(ws, selActive) != 0
     } catch (_: Exception) { true }
 
     private fun isDisplayAsleep(): Boolean = try {
@@ -122,6 +125,7 @@ object MacLiveWallpaper {
     private fun msgP(r: Pointer?, s: Pointer?, a: Long): Pointer? = objcSend.invokePointer(arrayOf(r, s, a))
     private fun msgL(r: Pointer?, s: Pointer?): Long = objcSend.invokeLong(arrayOf(r, s))
     private fun msgI(r: Pointer?, s: Pointer?): Int = objcSend.invokeInt(arrayOf(r, s))
+    private fun msgIP(r: Pointer?, s: Pointer?, a: Pointer?): Int = objcSend.invokeInt(arrayOf(r, s, a))
     private fun msgVL(r: Pointer?, s: Pointer?, a: Long) = objcSend.invokeVoid(arrayOf(r, s, a))
     private fun msgVI(r: Pointer?, s: Pointer?, a: Int)  = objcSend.invokeVoid(arrayOf(r, s, a))
 
