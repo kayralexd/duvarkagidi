@@ -65,6 +65,15 @@ object DesktopSettings {
         if (on) p.putBoolean("live_starting", true) else p.remove("live_starting")
         try { p.flush() } catch (_: Exception) {}
     }
+    /** 5 saniyelik başarılı çalışma: flag ve sayacı sıfırla. */
+    fun onLiveSuccess() {
+        p.remove("live_starting"); p.putInt("live_crash_count", 0)
+        try { p.flush() } catch (_: Exception) {}
+    }
+    /** Üst üste çökme sayacı; 2 olunca canlı mod kalıcı devre dışı bırakılır. */
+    var liveCrashCount: Int
+        get() = p.getInt("live_crash_count", 0)
+        set(v) { p.putInt("live_crash_count", v); try { p.flush() } catch (_: Exception) {} }
 
     // Hava önbelleği
     val hasWeather get() = p.getLong("w_time", 0L) > 0L

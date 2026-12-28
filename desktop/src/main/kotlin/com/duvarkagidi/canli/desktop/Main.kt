@@ -135,6 +135,8 @@ class DesktopApp(private val startHidden: Boolean) {
     private var lastW = 0
     private var lastH = 0
     private var trayHintShown = false
+    /** Oturuma özel JPEG yedek modu (live başarısız olunca; ayar kaydedilmez). */
+    private var sessionWallpaperActive = false
 
     private val cityLabel = JLabel()
     private val weatherLabel = JLabel()
@@ -153,6 +155,10 @@ class DesktopApp(private val startHidden: Boolean) {
     }
 
     fun start() {
+        // Eski HAREKETSIZ ayarını CANLI'ya çevir (bir defaya mahsus geçiş)
+        if (isMac && DesktopSettings.wallpaperSetting == DesktopSettings.WallpaperMode.HAREKETSIZ) {
+            DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.CANLI
+        }
         DesktopSettings.applyTo(state)
         renderer.backCache = DesktopBackCache()
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
@@ -173,11 +179,21 @@ class DesktopApp(private val startHidden: Boolean) {
         if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
         if (isMac) {
             if (DesktopSettings.liveStarting) {
-                // Önceki başlatma ObjC exception ile çöktü; sabit resme düş
-                DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.HAREKETSIZ
-                DesktopSettings.markLiveStarting(false)
-                liveStatusLabel.text = "<html><font color=red>Önceki oturumda canlı mod çöktü — sabit resme geçildi</font></html>"
-                scheduleWallpaper()
+                // Önceki başlatma ObjC exception ile çöktü
+                val crashes = DesktopSettings.liveCrashCount + 1
+                DesktopSettings.liveCrashCount = crashes
+                DesktopSettings.markLiveStarting(false)   // flag'i temizle (sayaç korunur)
+                if (crashes >= 2) {
+                    // İki kez üst üste çöktü; kalıcı olarak kapat
+                    DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
+                    DesktopSettings.liveCrashCount = 0
+                    liveWallpaperBox.isSelected = false
+                    liveStatusLabel.text = "<html><font color=red>Canlı mod $crashes kez çöktü — devre dışı bırakıldı. Kutucuğu tekrar işaretleyerek yeniden deneyebilirsin.</font></html>"
+                } else {
+                    // Bir kez çöktü; bu oturumda yeniden dene, uyar
+                    liveStatusLabel.text = "<html><font color=orange>Önceki oturumda canlı mod çöktü — yeniden deneniyor…</font></html>"
+                    startLiveWallpaper()
+                }
             } else if (DesktopSettings.liveWallpaperMode) {
                 startLiveWallpaper()
             }
@@ -291,7 +307,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     private fun closeWindow() {
         if (fullscreen) toggleFullscreen()
-        if (DesktopSettings.wallpaperMode && tray != null) {
+        if ((DesktopSettings.wallpaperMode || sessionWallpaperActive || MacLiveWallpaper.isRunning) && tray != null) {
             frame.isVisible = false
             frameTimer.stop()
             if (!trayHintShown) {
@@ -307,6 +323,8 @@ class DesktopApp(private val startHidden: Boolean) {
     private fun applyLiveWallpaper() {
         if (liveWallpaperBox.isSelected) {
             DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.CANLI
+            DesktopSettings.liveCrashCount = 0   // kullanıcı yeniden denedi; sayacı sıfırla
+            liveStatusLabel.text = ""
             startLiveWallpaper()
         } else {
             DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
@@ -324,26 +342,28 @@ class DesktopApp(private val startHidden: Boolean) {
             SwingUtilities.invokeLater {
                 if (!ok) {
                     DesktopSettings.markLiveStarting(false)
-                    DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.HAREKETSIZ
-                    liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
+                    // Kalıcı kaydetme: sadece bu oturumda sabit resme düş
+                    sessionWallpaperActive = true
+                    liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"} — bu oturumda sabit resme geçildi</font></html>"
                     scheduleWallpaper()
                 } else {
                     liveStatusLabel.text = ""
                     wallpaperTask?.cancel(false); wallpaperTask = null
                 }
             }
-            // 5 saniye sorunsuz çalışırsa crash guard kaldır
+            // 5 saniye sorunsuz çalışırsa crash guard ve sayacı sıfırla
             if (ok) {
                 Thread.sleep(5_000)
-                if (MacLiveWallpaper.isRunning) DesktopSettings.markLiveStarting(false)
+                if (MacLiveWallpaper.isRunning) DesktopSettings.onLiveSuccess()
             }
         }, "live-start").apply { isDaemon = true }.start()
     }
 
-    /** Canlı modu durdurur, JPEG modunu yeniden etkinleştirir. */
+    /** Canlı modu durdurur; oturum yedek modunu da kapatır. */
     private fun stopLiveWallpaper() {
         MacLiveWallpaper.stop()
         DesktopSettings.markLiveStarting(false)
+        sessionWallpaperActive = false
         liveStatusLabel.text = ""
         scheduleWallpaper()
     }
@@ -400,8 +420,9 @@ class DesktopApp(private val startHidden: Boolean) {
     private fun scheduleWallpaper() {
         wallpaperTask?.cancel(false)
         wallpaperTask = null
-        intervalBox.isEnabled = DesktopSettings.wallpaperMode
-        if (!DesktopSettings.wallpaperMode) return
+        val active = DesktopSettings.wallpaperMode || sessionWallpaperActive
+        intervalBox.isEnabled = active
+        if (!active) return
         val minutes = DesktopSettings.wallpaperMinutes.toLong()
         wallpaperTask = worker.scheduleWithFixedDelay({ updateWallpaper(false) }, 0, minutes, TimeUnit.MINUTES)
     }
