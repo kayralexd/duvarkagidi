@@ -188,6 +188,7 @@ object MacLiveWallpaper {
 
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
                 if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
+                state.navBarHeightPx = DesktopSettings.wallpaperNavBar()  // her karede dock boşluğunu güncelle
                 renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
                 _frameCount.incrementAndGet()
             }

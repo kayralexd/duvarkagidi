@@ -78,6 +78,14 @@ private fun liveTest() {
             System.err.println("[live-test] HATA: ${MacLiveWallpaper.lastError}")
             kotlin.system.exitProcess(1)
         }
+        val navBar = DesktopSettings.wallpaperNavBar()
+        val textSizePx = state.dedicationTextSizePx
+        val screenH = try {
+            java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .defaultScreenDevice.defaultConfiguration.bounds.height
+        } catch (_: Exception) { -1 }
+        val yPos = screenH - navBar - textSizePx * 1.2f
+        println("[live-test] navBar=$navBar textSizePx=$textSizePx screenH=$screenH yPos=$yPos")
         // 10 saniye sonra sonuç yaz ve çık
         javax.swing.Timer(10_000, null).apply {
             isRepeats = false
@@ -127,17 +135,15 @@ class DesktopApp(private val startHidden: Boolean) {
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
-    // Dock konumu değişince yazı konumunu güncelle (macOS, 2.5 sn)
-    private val navBarTimer = if (isMac) Timer(2500) { updateNavBarForMode() } else null
 
     fun start() {
         DesktopSettings.applyTo(state)
-        navBarTimer?.start()
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
             if (width != lastW || height != lastH) {
                 lastW = width; lastH = height
                 renderer.setSize(width, height)
             }
+            state.navBarHeightPx = 0  // program penceresinde dock boşluğu yok
             renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
         }
         buildWindow()
@@ -196,15 +202,16 @@ class DesktopApp(private val startHidden: Boolean) {
         row2.add(JLabel("Akıcılık:")); row2.add(fpsBox)
         row2.add(wallpaperBox); row2.add(intervalBox)
         row2.add(JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } })
-        row2.add(autostartBox)
-        row2.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
-        row2.add(dedicationBox)
+        val row3 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
+        row3.add(autostartBox)
+        row3.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
+        row3.add(dedicationBox)
         if (isMac) {
             val rowLive = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
             rowLive.add(liveWallpaperBox); rowLive.add(liveStatusLabel)
             controls.add(rowLive)
         }
-        controls.add(row1); controls.add(row2)
+        controls.add(row1); controls.add(row2); controls.add(row3)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
         })
@@ -276,12 +283,6 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
-    /** Masaüstü arka planı/canlı modda dock boşluğunu uygula; pencere modunda 0. */
-    private fun updateNavBarForMode() {
-        state.navBarHeightPx = if (MacLiveWallpaper.isRunning || DesktopSettings.wallpaperMode)
-            DesktopSettings.wallpaperNavBar() else 0
-    }
-
     /** Checkbox action listener — kullanıcı değiştirdiğinde çağrılır. */
     private fun toggleLiveWallpaper() {
         DesktopSettings.liveWallpaperMode = liveWallpaperBox.isSelected
@@ -305,7 +306,6 @@ class DesktopApp(private val startHidden: Boolean) {
                 } else {
                     liveStatusLabel.text = ""
                     wallpaperTask?.cancel(false); wallpaperTask = null
-                    updateNavBarForMode()
                 }
             }
             // 5 saniye sorunsuz çalışırsa crash guard kaldır
@@ -320,13 +320,11 @@ class DesktopApp(private val startHidden: Boolean) {
     private fun stopLiveWallpaper() {
         MacLiveWallpaper.stop()
         DesktopSettings.markLiveStarting(false)
-        updateNavBarForMode()
         liveStatusLabel.text = ""
         scheduleWallpaper()
     }
 
     private fun exit() {
-        navBarTimer?.stop()
         MacLiveWallpaper.stop()
         DesktopSettings.markLiveStarting(false)
         tray?.let { SystemTray.getSystemTray().remove(it) }
@@ -378,7 +376,6 @@ class DesktopApp(private val startHidden: Boolean) {
         wallpaperTask?.cancel(false)
         wallpaperTask = null
         intervalBox.isEnabled = DesktopSettings.wallpaperMode
-        updateNavBarForMode()
         if (!DesktopSettings.wallpaperMode) return
         val minutes = DesktopSettings.wallpaperMinutes.toLong()
         wallpaperTask = worker.scheduleWithFixedDelay({ updateWallpaper(false) }, 0, minutes, TimeUnit.MINUTES)

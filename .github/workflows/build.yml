@@ -131,6 +131,8 @@ jobs:
               # macOS sürüm numarası 0 ile başlayamaz
               COMMON[3]="1.${VER#0.}"
               ARCH_LABEL=$([ "${{ matrix.label }}" = "macos-intel" ] && echo "intel" || echo "apple-silicon")
+              # Menü çubuğunda görünen ad (CFBundleDisplayName); dosya adları değişmez
+              COMMON+=("--mac-bundle-name" "Canlı Manzara")
               # Önce app-image (testler için), sonra dmg (dağıtım için)
               jpackage --type app-image "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out-app
               jpackage --type dmg "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out
@@ -152,24 +154,32 @@ jobs:
           esac
           ls -la dist
 
-      - name: Mac normal açılış testi
+      - name: Mac ekran görüntüleri (normal + ikisi açık + dock sol)
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
-        timeout-minutes: 3
+        timeout-minutes: 5
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          # Normal pencere başlat
           "$APP_BIN" > normal-test.log 2>&1 &
-          APP_PID=$!
-          sleep 10
+          NORMAL_PID=$!
+          sleep 5
           screencapture -x mac-normal-test.png || true
-          # Dock'u sola al, bir görüntü daha
+          # Canlı modu aynı anda başlat
+          "$APP_BIN" --live-test > ikisi-live.log 2>&1 &
+          LIVE_PID=$!
+          sleep 5
+          screencapture -x mac-ikisi-acik.png || true
+          # Dock sola — canlı mod çalışırken al
           defaults write com.apple.dock orientation left && killall Dock && sleep 3 || true
           screencapture -x mac-dock-sol.png || true
           defaults write com.apple.dock orientation bottom && killall Dock || true
-          if kill -0 $APP_PID 2>/dev/null; then
-            echo "[normal-test] Program çalışıyor (PID=$APP_PID)"
-            kill $APP_PID 2>/dev/null || true
-            wait $APP_PID 2>/dev/null || true
+          # Temizle
+          wait $LIVE_PID 2>/dev/null || true
+          if kill -0 $NORMAL_PID 2>/dev/null; then
+            echo "[normal-test] Program çalışıyor (PID=$NORMAL_PID)"
+            kill $NORMAL_PID 2>/dev/null || true
+            wait $NORMAL_PID 2>/dev/null || true
           else
             echo "[normal-test] Program beklenmedik biçimde kapandı"
           fi
@@ -202,6 +212,7 @@ jobs:
             live-test.log
             mac-live-test.png
             mac-normal-test.png
+            mac-ikisi-acik.png
             mac-dock-sol.png
             normal-test.log
 

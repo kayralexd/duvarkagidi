@@ -34,6 +34,7 @@ object DesktopWallpaper {
     fun render(width: Int, height: Int): File {
         val state = SceneState()
         DesktopSettings.applyTo(state)
+        state.navBarHeightPx = DesktopSettings.wallpaperNavBar()  // masaüstü arka planında dock boşluğu
         val renderer = SceneRenderer(state)
         renderer.setSize(width, height)
         val surface = Surface.makeRasterN32Premul(width, height)
