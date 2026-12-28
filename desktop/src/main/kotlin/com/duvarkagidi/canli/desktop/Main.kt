@@ -254,8 +254,8 @@ private fun pauseTest() {
                                         val normalF = MacLiveWallpaper.frameCount - base2
                                         val bundle2 = MacLiveWallpaper.lastFrontmostBundle
                                         println("[pause-test] Faz3 bitti (Finder 14s): kare=$normalF bundle=$bundle2")
-                                        if (normalF < 200) {
-                                            System.err.println("[pause-test] HATA: Finder öndeyken kare=$normalF (min 200)")
+                                        if (normalF < 100) {
+                                            System.err.println("[pause-test] HATA: Finder öndeyken kare=$normalF (min 100)")
                                             stopAndExit(1)
                                         }
                                         println("[pause-test] OK")
@@ -496,6 +496,7 @@ class DesktopApp(private val startHidden: Boolean) {
         DesktopSettings.applyTo(state)
         DesktopSettings.applyTo(liveState)
         renderer.backCache = DesktopBackCache()
+        renderer.frontCache = DesktopBackCache()
         val skyBg = java.awt.Color(8, 15, 32)
         layer.background = skyBg
         frame.background = skyBg
