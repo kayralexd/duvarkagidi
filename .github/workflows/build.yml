@@ -156,7 +156,6 @@ jobs:
 
       - name: Mac ekran görüntüleri (normal + ikisi açık + dock sol)
         if: startsWith(matrix.label, 'macos')
-        continue-on-error: true
         timeout-minutes: 5
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
@@ -176,19 +175,24 @@ jobs:
           defaults write com.apple.dock orientation bottom && killall Dock || true
           # Temizle
           wait $LIVE_PID 2>/dev/null || true
+          NORMAL_CRASHED=0
           if kill -0 $NORMAL_PID 2>/dev/null; then
             echo "[normal-test] Program çalışıyor (PID=$NORMAL_PID)"
             kill $NORMAL_PID 2>/dev/null || true
             wait $NORMAL_PID 2>/dev/null || true
           else
             echo "[normal-test] Program beklenmedik biçimde kapandı"
+            NORMAL_CRASHED=1
           fi
           echo "[normal-test] Tamamlandı"
           cat normal-test.log
+          if [ "$NORMAL_CRASHED" = "1" ]; then
+            echo "::error::normal-test: program başladıktan sonra çöktü"
+            exit 1
+          fi
 
       - name: Mac canlı arka plan testi
         if: startsWith(matrix.label, 'macos')
-        continue-on-error: true
         timeout-minutes: 3
         run: |
           set -o pipefail

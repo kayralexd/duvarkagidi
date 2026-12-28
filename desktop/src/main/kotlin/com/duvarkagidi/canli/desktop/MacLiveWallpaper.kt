@@ -101,12 +101,16 @@ object MacLiveWallpaper {
         if (now - sessionCacheMs < 900L) return sessionCached
         sessionCacheMs = now
         val result = try {
-            val dict = cgSessionDict.invokePointer(emptyArray()) ?: return true
-            try {
-                val locked = cgSessionBool(dict, "CGSSessionScreenIsLocked") ?: false
-                val onConsole = cgSessionBool(dict, "kCGSSessionOnConsoleKey") ?: true
-                !locked && onConsole
-            } finally { cfRelease.invokeVoid(arrayOf(dict)) }
+            val dict = cgSessionDict.invokePointer(emptyArray())
+            if (dict == null) {
+                true
+            } else {
+                try {
+                    val locked = cgSessionBool(dict, "CGSSessionScreenIsLocked") ?: false
+                    val onConsole = cgSessionBool(dict, "kCGSSessionOnConsoleKey") ?: true
+                    !locked && onConsole
+                } finally { cfRelease.invokeVoid(arrayOf(dict)) }
+            }
         } catch (_: Exception) { true }
         sessionCached = result
         return result
