@@ -271,11 +271,10 @@ class BosphorusBridge {
         c.fill.color = lerpColor(pal.shade(TOWER_HI, haze), TOWER_NIGHT, lit * 0.35f)
         canvas.drawPath(towerHighlight, c.fill)
 
-        // Halatlar
+        // Ana halat; yan halatlar (kule → ankraj) uzaktan gri çizgi görüntüsü verdiği için çizilmez
         c.stroke.color = cableCol
         c.stroke.strokeWidth = cableW.coerceAtLeast(1.5f)
         canvas.drawPath(mainCable, c.stroke)
-        canvas.drawPath(sideCables, c.stroke)
 
         // Ankraj blokları ve tabliye
         c.fill.color = pal.shade(ANCHOR, haze)
