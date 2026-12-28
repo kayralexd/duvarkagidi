@@ -24,6 +24,7 @@ import java.util.Random
  *    ikon çubuğundan uzak kalır.
  */
 class NatureScene : Scenery() {
+    override val hasStaticBack = true  // drawBack: sadece dağ yolları + pal.shade; c.fog(0) sis=0'da atlanır
 
     // Katmanlar
     val farMountains = Path()

@@ -231,6 +231,7 @@ object MacLiveWallpaper {
             frame.focusableWindowState = false
             frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
 
+            renderer.backCache = DesktopBackCache()
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
                 if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
                 state.navBarHeightPx = DesktopSettings.wallpaperNavBar()  // her karede dock boşluğunu güncelle

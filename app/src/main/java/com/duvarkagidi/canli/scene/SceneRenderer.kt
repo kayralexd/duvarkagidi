@@ -37,6 +37,17 @@ import kotlin.math.sin
  * renkleri değiştiğinde, en fazla saniyede 10 kez yeniden kurulur.
  */
 class SceneRenderer(private val state: SceneState) {
+
+    /**
+     * Statik arka plan katmanı önbelleği (masaüstüne özgü uygulama enjekte eder).
+     * Null = önbelleksiz çizim (Android ve varsayılan).
+     */
+    interface BackCache {
+        fun draw(ctx: SceneContext, w: Int, h: Int, key: String, drawFn: () -> Unit)
+        fun invalidate()
+    }
+    var backCache: BackCache? = null
+
     private val astro = SunCalc()
     private val pal = SkyPalette()
     private val blend = WeatherBlend()
@@ -79,6 +90,10 @@ class SceneRenderer(private val state: SceneState) {
     private var bodyX = 0f
     private var bodyY = 0f
 
+    // Profiling (her 300 karede bir loglanır)
+    private var perfCount = 0
+    private val perfNs = LongArray(5)  // [güncelleme, gökyüzü, arka, orta, efekt]
+
     init {
         ctx.fogDrawer = { layer -> fogLayer.draw(ctx.canvas, layer, blend.fog, fogColor, nowMs) }
     }
@@ -109,6 +124,7 @@ class SceneRenderer(private val state: SceneState) {
         fogLayer.build(sc)
         precip.build(sc)
         lastSky0 = 0; lastSky1 = 0; lastSky2 = 0
+        backCache?.invalidate()
         ready = true
     }
 
@@ -119,6 +135,8 @@ class SceneRenderer(private val state: SceneState) {
             rebuild()
         }
         if (!ready) return
+        val p0 = System.nanoTime()
+
         val dt = if (lastUptime < 0) 0f else ((uptimeMs - lastUptime) / 1000f).coerceIn(0f, 0.1f)
         lastUptime = uptimeMs
         t = (uptimeMs % 3_600_000L) / 1000f
@@ -165,6 +183,7 @@ class SceneRenderer(private val state: SceneState) {
         val w = sc.width
         val h = sc.height
         val skyVis = 1f - overcast * 0.92f
+        val p1 = System.nanoTime(); perfNs[0] += p1 - p0
 
         // Gökyüzü
         canvas.drawRect(0f, 0f, w, h, skyPaint)
@@ -175,12 +194,25 @@ class SceneRenderer(private val state: SceneState) {
         clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = true)
         clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = false)
         events.drawSkyFlash(canvas, sc)
+        val p2 = System.nanoTime(); perfNs[1] += p2 - p1
 
-        sc.drawBack(ctx)
+        // Arka plan: sis sıfırken statik sahneler önbellekten çizilir
+        val bc = backCache
+        if (bc != null && sc.hasStaticBack && blend.fog < 0.01f) {
+            val key = "${pal.skyTop}:${pal.light}:${pal.skyHorizon}:" +
+                      "${(ctx.nightLit * 200).toInt()}:${(ctx.frost * 100).toInt()}:" +
+                      "${(snowCover * 100).toInt()}"
+            bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBack(ctx) }
+        } else {
+            sc.drawBack(ctx)
+        }
+        val p3 = System.nanoTime(); perfNs[2] += p3 - p2
+
         if (sc.hasWater) drawWater(canvas, sunAlt, moonAlt, skyVis)
         sc.drawOnWater(ctx)
         fogLayer.draw(canvas, 1, blend.fog, fogColor, uptimeMs)
         sc.drawFront(ctx)
+        val p4 = System.nanoTime(); perfNs[3] += p4 - p3
 
         // Yağış en önde
         precip.drawRain(canvas, lerpColor(multiply(RAIN, pal.light), pal.skyHorizon, 0.2f), blend.rain)
@@ -192,6 +224,13 @@ class SceneRenderer(private val state: SceneState) {
         canvas.drawRect(0f, h * 0.80f, w, h, scrimBottom)
 
         if (state.showDedication) drawDedication(canvas, w, h)
+        val p5 = System.nanoTime(); perfNs[4] += p5 - p4
+
+        if (++perfCount == 300) {
+            val n = 300_000L  // ns → µs
+            println("[perf/${sceneId.name}] güncelleme=${perfNs[0]/n}µs gökyüzü=${perfNs[1]/n}µs arka=${perfNs[2]/n}µs ön=${perfNs[3]/n}µs efekt=${perfNs[4]/n}µs")
+            perfCount = 0; perfNs.fill(0L)
+        }
     }
 
     private fun drawDedication(canvas: Canvas, w: Float, h: Float) {

@@ -21,6 +21,7 @@ import kotlin.math.sin
  * öğleye doğru ya da rüzgâr, yağış, sis olunca iner. Su yok.
  */
 class CappadociaScene : Scenery() {
+    override val hasStaticBack = true  // drawBack: peri bacaları + pal.shade + pencere ışığı; c.fog(0) sis=0'da atlanır
     override val hasWater = false
 
     private val erciyes = Path()

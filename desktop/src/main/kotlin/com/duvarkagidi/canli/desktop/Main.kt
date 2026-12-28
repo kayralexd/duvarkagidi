@@ -147,6 +147,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     fun start() {
         DesktopSettings.applyTo(state)
+        renderer.backCache = DesktopBackCache()
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
             if (width != lastW || height != lastH) {
                 lastW = width; lastH = height

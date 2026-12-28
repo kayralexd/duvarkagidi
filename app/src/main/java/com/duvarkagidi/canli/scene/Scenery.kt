@@ -30,6 +30,12 @@ abstract class Scenery {
     /** Su yüzeyi çizilsin mi (Kapadokya gibi karasal sahnelerde false) */
     open val hasWater: Boolean = true
 
+    /**
+     * drawBack() kare başına animasyon (ctx.t, sway, hareketli öğe) kullanmıyorsa true.
+     * SceneRenderer, sis sıfırken bu katmanı önbelleğe alır.
+     */
+    open val hasStaticBack: Boolean = false
+
     /** Su rengi çarpanı (ör. Boğaz için daha mavi-yeşil) */
     open val waterTint: Int = 0xFFFFFFFF.toInt()
 
