@@ -256,17 +256,17 @@ class ParisScene : CityScene() {
         lampY -= md * 0.007f
     }
 
-    override fun drawBack(c: SceneContext) {
+    override val splitBack = true
+
+    override fun drawBackStatic1(c: SceneContext) {
         val canvas = c.canvas
         val pal = c.pal
         val fill = c.fill
         val lit = c.nightLit
-        gulls.draw(c, minDim)
         fill.color = pal.shade(HILL, 0.36f); canvas.drawPath(hill, fill)
         fill.color = lerpColor(pal.shade(SACRE, 0.34f), FLOOD_WHITE, lit * 0.6f); canvas.drawPath(sacre, fill)
-        drawEiffel(c)
+        drawEiffelBody(c)
         fill.color = pal.shade(LAND, 0.3f); canvas.drawPath(land, fill)
-        trees.draw(c, 1, 0.28f)
         fill.color = pal.shade(WALL, 0.28f); canvas.drawPath(walls, fill)
         fill.color = pal.shade(ZINC, 0.28f); canvas.drawPath(roofs, fill)
         if (c.frost > 0f) {
@@ -277,18 +277,27 @@ class ParisScene : CityScene() {
         c.fog(0)
     }
 
-    private fun drawEiffel(c: SceneContext) {
-        val canvas = c.canvas
-        val fill = c.fill
+    override fun drawBackMoving1(c: SceneContext) {
+        gulls.draw(c, minDim)
+        trees.draw(c, 1, 0.28f)   // arka plan ağaçları (c.sway ile sallanır)
+        drawEiffelBeacon(c)
+    }
+
+    private fun drawEiffelBody(c: SceneContext) {
         val lit = c.nightLit
         val body = lerpColor(c.pal.shade(IRON, 0.3f), GOLD, lit * 0.9f)
-        fill.color = body
-        canvas.drawPath(eiffel, fill)
+        c.fill.color = body
+        c.canvas.drawPath(eiffel, c.fill)
         c.stroke.color = lerpColor(c.pal.shade(IRON_DARK, 0.3f), GOLD_LIGHT, lit)
         c.stroke.strokeWidth = (minDim * 0.0012f).coerceAtLeast(1f)
-        canvas.drawLines(lattice, 0, latticeCount * 4, c.stroke)
-        if (lit < 0.05f) return
+        c.canvas.drawLines(lattice, 0, latticeCount * 4, c.stroke)
+    }
 
+    private fun drawEiffelBeacon(c: SceneContext) {
+        val lit = c.nightLit
+        if (lit < 0.05f) return
+        val canvas = c.canvas
+        val fill = c.fill
         // Dönen fener: iki zıt ışın; bize dönükken tepede parlama
         val a = c.t * (6.2832f / 9f)
         val ca = cos(a)
@@ -307,7 +316,6 @@ class ParisScene : CityScene() {
         canvas.drawPath(beam, fill)
         fill.color = withAlpha(BEACON, lit * (0.25f + 0.6f * (1f - abs(ca))))
         canvas.drawCircle(topX, topY, minDim * (0.006f + 0.01f * (1f - abs(ca))), fill)
-
         // Her saat başı 5 dakika ışıltı
         if (lit > 0.5f && c.localMinutes % 60f < 5f) {
             val r = minDim * 0.0026f
@@ -318,6 +326,11 @@ class ParisScene : CityScene() {
                 canvas.drawCircle(sparkX[k], sparkY[k], r, fill)
             }
         }
+    }
+
+    private fun drawEiffel(c: SceneContext) {
+        drawEiffelBody(c)
+        drawEiffelBeacon(c)
     }
 
     override fun drawExtraReflection(c: SceneContext) {

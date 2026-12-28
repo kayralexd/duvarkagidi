@@ -304,13 +304,13 @@ class NewYorkScene : CityScene() {
 
     // ---------------- Çizim ----------------
 
-    override fun drawBack(c: SceneContext) {
+    override val splitBack = true
+
+    override fun drawBackStatic1(c: SceneContext) {
         val canvas = c.canvas
         val pal = c.pal
         val fill = c.fill
         val lit = c.nightLit
-        gulls.draw(c, minDim)
-
         fill.color = lerpColor(pal.shade(LIBERTY, 0.4f), multiply(FLOOD, LIBERTY), lit * 0.5f)
         canvas.drawPath(liberty, fill)
         if (lit > 0.02f) {
@@ -319,17 +319,12 @@ class NewYorkScene : CityScene() {
             fill.color = withAlpha(TORCH, lit * 0.25f)
             canvas.drawCircle(torchX, torchY, minDim * 0.012f, fill)
         }
-
         fill.color = pal.shade(BACK, 0.38f); canvas.drawPath(backA, fill)
         fill.color = pal.shade(BACK_B, 0.38f); canvas.drawPath(backB, fill)
         fill.color = lerpColor(pal.shade(EMPIRE, 0.32f), FLOOD, lit * 0.3f); canvas.drawPath(empire, fill)
-        // Empire State'in tepesi gece renk değiştirir
-        val topCol = lerpColor(EMPIRE_A, EMPIRE_B, 0.5f + 0.5f * sin(c.t * 0.25f))
-        fill.color = lerpColor(pal.shade(EMPIRE, 0.32f), topCol, lit * 0.85f); canvas.drawPath(empireTop, fill)
         fill.color = pal.shade(CHRYSLER, 0.32f); canvas.drawPath(chrysler, fill)
         fill.color = lerpColor(pal.shade(CHROME, 0.3f), CROWN_LIT, lit * 0.8f); canvas.drawPath(chryslerCrown, fill)
         backWindows.draw(c, withAlpha(pal.shade(GLASS, 0.38f), 0.25f))
-
         fill.color = pal.shade(LAND, 0.3f); canvas.drawPath(land, fill)
         fill.color = pal.shade(FRONT, 0.24f); canvas.drawPath(frontA, fill)
         fill.color = pal.shade(FRONT_B, 0.24f); canvas.drawPath(frontB, fill)
@@ -339,12 +334,24 @@ class NewYorkScene : CityScene() {
         fill.color = pal.shade(WTC_LIGHT, 0.2f); canvas.drawPath(wtcFacet, fill)
         fill.color = pal.shade(WTC, 0.2f); canvas.drawPath(wtcSpire, fill)
         windows.draw(c, withAlpha(pal.shade(GLASS, 0.24f), 0.3f))
+        c.fog(0)
+    }
+
+    override fun drawBackMoving1(c: SceneContext) {
+        val canvas = c.canvas
+        val fill = c.fill
+        val lit = c.nightLit
+        gulls.draw(c, minDim)
+        // Empire State tepesi gece renk değiştirir (c.t)
+        val topCol = lerpColor(EMPIRE_A, EMPIRE_B, 0.5f + 0.5f * sin(c.t * 0.25f))
+        fill.color = lerpColor(c.pal.shade(EMPIRE, 0.32f), topCol, lit * 0.85f)
+        canvas.drawPath(empireTop, fill)
+        // WTC anten yanıp sönmesi (c.t)
         if (lit > 0.02f) {
             val blink = 0.6f + 0.4f * sin(c.t * 1.5f)
             fill.color = withAlpha(0xFFFFFFFF.toInt(), lit * blink)
             canvas.drawCircle(wtcX, wtcTop - hy(0.075f), minDim * 0.003f, fill)
         }
-        c.fog(0)
     }
 
     override fun drawExtraReflection(c: SceneContext) {
