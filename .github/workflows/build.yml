@@ -203,6 +203,46 @@ jobs:
           cat live-test.log
           exit $EXIT_CODE
 
+      - name: Mac kapama testi (occlusionState)
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          # Ekranı 7 saniye kapatacak Swift uygulamasını derle
+          cat > /tmp/cover.swift << 'SWIFT'
+          import Cocoa
+          class D: NSObject, NSApplicationDelegate {
+              var w: NSWindow!
+              func applicationDidFinishLaunching(_ n: Notification) {
+                  w = NSWindow(contentRect: NSScreen.main!.frame,
+                               styleMask: .borderless, backing: .buffered, defer: false)
+                  w.backgroundColor = .black
+                  w.level = NSWindow.Level(rawValue: Int(CGWindowLevel.min) + 999)
+                  w.ignoresMouseEvents = true
+                  w.makeKeyAndOrderFront(nil)
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 7) { NSApp.terminate(nil) }
+              }
+          }
+          let d = D(); NSApp.delegate = d; NSApp.run()
+          SWIFT
+          swiftc /tmp/cover.swift -o /tmp/cover 2>/tmp/cover-build.log || { cat /tmp/cover-build.log; echo "::warning::cover.swift derlenemedi, kapama testi atlanıyor"; exit 0; }
+          # Kapatıcı pencereyi önce aç (7 sn ömürlü)
+          /tmp/cover &
+          sleep 2
+          # Canlı mod testi: ilk 5s kapalı, sonraki 5s açık olmalı
+          "$APP_BIN" --live-test > occlude-test.log 2>&1 || true
+          cat occlude-test.log
+          FRAMES5=$(grep 'Kare(5s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
+          FRAMES10=$(grep 'Kare(10s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
+          PHASE2=$(( FRAMES10 - FRAMES5 ))
+          echo "[kapama-testi] İlk 5s: $FRAMES5 kare | İkinci 5s: $PHASE2 kare"
+          if [ "${FRAMES5:-0}" -gt 50 ]; then
+            echo "::warning::occlusionState çalışmıyor: ilk 5s'de $FRAMES5 kare (beklenen <50)"
+          else
+            echo "[kapama-testi] OK: ilk 5s $FRAMES5 kare (pencere kapalıyken az kare)"
+          fi
+
       - uses: actions/upload-artifact@v4
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
@@ -210,6 +250,7 @@ jobs:
           name: mac-live-test-${{ matrix.label }}
           path: |
             live-test.log
+            occlude-test.log
             mac-live-test.png
             mac-normal-test.png
             mac-ikisi-acik.png

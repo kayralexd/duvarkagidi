@@ -14,6 +14,7 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import javax.swing.JFrame
 import javax.swing.SwingUtilities
 import javax.swing.Timer
@@ -50,7 +51,15 @@ object MacLiveWallpaper {
         Thread({
             while (monitorActive) {
                 renderingEnabled = isSessionActive() && !isDisplayAsleep()
-                Thread.sleep(500)
+                // Her ekranın NSWindow görünürlüğünü güncelle
+                for (sw in synchronized(screenWins) { screenWins.toList() }) {
+                    val win = sw.nativeWin ?: continue
+                    sw.isOccluded = try {
+                        // NSWindowOcclusionStateVisible = 1 << 1 = 2; sıfırsa tam kapalı
+                        (msgL(win, sel("occlusionState")) and 2L) == 0L
+                    } catch (_: Exception) { false }
+                }
+                Thread.sleep(100)
             }
         }, "render-monitor").apply { isDaemon = true }.start()
     }
@@ -165,8 +174,7 @@ object MacLiveWallpaper {
 
     // ── NSWindow konfigürasyonu ──────────────────────────────────────────────
 
-    private fun applyNSWindowConfig(title: String) {
-        // İzleme: bu kod gerçekten AppKit main thread'inde mi?
+    private fun applyNSWindowConfig(title: String): Pointer {
         val isMain = msgI(cls("NSThread"), sel("isMainThread"))
         println("[MacLiveWallpaper] applyNSWindowConfig isMainThread=$isMain title='$title'")
 
@@ -190,7 +198,7 @@ object MacLiveWallpaper {
             val readLevel = msgI(win, sel("level"))
             lastLevel = readLevel
             println("[MacLiveWallpaper] '$title' seviye=$readLevel (hedef=$desktopLevel) behavior=$BEHAVIOR")
-            return
+            return win
         }
         error("NSWindow '$title' bulunamadı ($count pencere tarandı)")
     }
@@ -208,7 +216,15 @@ object MacLiveWallpaper {
         val layer = SkiaLayer()
         val renderer = SceneRenderer(state)
         private var lastW = 0; private var lastH = 0
-        val timer = Timer(1000 / fps.coerceIn(5, 60)) { if (renderingEnabled) layer.needRender() }
+        /** applyNSWindowConfig tamamlanınca set edilir; monitor thread okur. */
+        @Volatile var nativeWin: Pointer? = null
+        /** monitor thread tarafından güncellenir; true = tamamen örtülü → çizme. */
+        @Volatile var isOccluded = false
+
+        val timer = Timer(1000 / fps.coerceIn(5, 60)) {
+            if (!renderingEnabled || isOccluded) return@Timer
+            layer.needRender()
+        }
 
         fun create() {
             frame.isUndecorated = true
@@ -230,7 +246,9 @@ object MacLiveWallpaper {
             // NSWindow konfigürasyonu: background thread → dispatch → AppKit main thread
             Thread({
                 try {
-                    runOnMainThread { applyNSWindowConfig(title) }
+                    val ref = AtomicReference<Pointer?>(null)
+                    runOnMainThread { ref.set(applyNSWindowConfig(title)) }
+                    nativeWin = ref.get()
                 } catch (e: Exception) {
                     lastError = "NSWindow config başarısız (ekran $index): ${e.message}"
                     println("[MacLiveWallpaper] HATA: ${e.message}")

@@ -86,13 +86,19 @@ private fun liveTest() {
         } catch (_: Exception) { -1 }
         val yPos = screenH - navBar - textSizePx * 1.2f
         println("[live-test] navBar=$navBar textSizePx=$textSizePx screenH=$screenH yPos=$yPos")
+        // 5. saniyede ara kare sayısı (kapama testi için referans noktası)
+        javax.swing.Timer(5_000, null).apply {
+            isRepeats = false
+            addActionListener { println("[live-test] Kare(5s)=${MacLiveWallpaper.frameCount}") }
+            start()
+        }
         // 10 saniye sonra sonuç yaz ve çık
         javax.swing.Timer(10_000, null).apply {
             isRepeats = false
             addActionListener {
                 val level = MacLiveWallpaper.lastLevel
                 val frames = MacLiveWallpaper.frameCount
-                println("[live-test] Seviye=$level | Kare=$frames")
+                println("[live-test] Seviye=$level | Kare(10s)=$frames")
                 MacLiveWallpaper.stop()
                 if (level == Int.MIN_VALUE) {
                     System.err.println("[live-test] HATA: NSWindow seviyesi alınamadı")
