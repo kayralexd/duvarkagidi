@@ -154,6 +154,19 @@ jobs:
           esac
           ls -la dist
 
+      - name: Mac aç/kapat döngü testi
+        if: startsWith(matrix.label, 'macos')
+        timeout-minutes: 2
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" --toggle-test > toggle-test.log 2>&1
+          EXIT_CODE=$?
+          cat toggle-test.log
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::error::toggle-test başarısız (exit $EXIT_CODE)"
+            exit 1
+          fi
+
       - name: Mac ekran görüntüleri (normal + ikisi açık + dock sol)
         if: startsWith(matrix.label, 'macos')
         timeout-minutes: 5
@@ -162,13 +175,25 @@ jobs:
           # Normal pencere başlat
           "$APP_BIN" > normal-test.log 2>&1 &
           NORMAL_PID=$!
-          sleep 5
+          # İlk kare çizilene kadar bekle (en fazla 10s)
+          for i in $(seq 1 100); do
+            grep -qE 'İlk kare|KARE1|navBar=' normal-test.log 2>/dev/null && break
+            sleep 0.1
+          done
+          sleep 2
           screencapture -x mac-normal-test.png || true
           # Canlı modu aynı anda başlat
           "$APP_BIN" --live-test > ikisi-live.log 2>&1 &
           LIVE_PID=$!
-          sleep 5
+          # Canlı pencerenin ilk karesini bekle
+          for i in $(seq 1 100); do
+            grep -q 'KARE1' ikisi-live.log 2>/dev/null && break
+            sleep 0.1
+          done
+          sleep 2
           screencapture -x mac-ikisi-acik.png || true
+          LIVE_FRAMES=$(grep 'Kare(5s)=' ikisi-live.log | grep -oE '[0-9]+$' || echo "?")
+          echo "[screenshot] ikisi-acik: canlı kare=$LIVE_FRAMES"
           # Dock sola — canlı mod çalışırken al
           defaults write com.apple.dock orientation left && killall Dock && sleep 3 || true
           screencapture -x mac-dock-sol.png || true
@@ -199,7 +224,12 @@ jobs:
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
           "$APP_BIN" --live-test > live-test.log 2>&1 &
           APP_PID=$!
-          sleep 5
+          # İlk kare çizilene kadar bekle (en fazla 10s)
+          for i in $(seq 1 100); do
+            grep -q 'KARE1' live-test.log 2>/dev/null && break
+            sleep 0.1
+          done
+          sleep 1
           screencapture -x mac-live-test.png || true
           wait $APP_PID
           EXIT_CODE=$?
@@ -213,32 +243,57 @@ jobs:
         timeout-minutes: 6
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
-          # Ekranı 5 saniye kapatan Swift uygulaması derle (ömür: 5s)
-          cat > /tmp/cover.swift << 'SWIFT'
+          # Ekranı 5 saniye kapatan Swift uygulaması derle
+          cat > cover.swift << 'SWIFT'
           import Cocoa
           class D: NSObject, NSApplicationDelegate {
               var w: NSWindow!
               func applicationDidFinishLaunching(_ n: Notification) {
+                  print("[cover] Başladı, ekran kapatılıyor")
                   w = NSWindow(contentRect: NSScreen.main!.frame,
                                styleMask: .borderless, backing: .buffered, defer: false)
                   w.backgroundColor = .black
                   w.level = NSWindow.Level(rawValue: Int(CGWindowLevel.min) + 999)
                   w.ignoresMouseEvents = true
                   w.makeKeyAndOrderFront(nil)
-                  DispatchQueue.main.asyncAfter(deadline: .now() + 5) { NSApp.terminate(nil) }
+                  print("[cover] Pencere açıldı: \(w.frame)")
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+                      print("[cover] Kapanıyor")
+                      NSApp.terminate(nil)
+                  }
               }
           }
-          let d = D(); NSApp.delegate = d; NSApp.run()
+          let app = NSApplication.shared
+          app.setActivationPolicy(.accessory)
+          let d = D()
+          app.delegate = d
+          app.run()
           SWIFT
-          swiftc /tmp/cover.swift -o /tmp/cover 2>/tmp/cover-build.log \
-            || { cat /tmp/cover-build.log; echo "::warning::cover.swift derlenemedi, kapama testi atlanıyor"; exit 0; }
+          swiftc cover.swift -o cover 2>cover-build.log \
+            || { cat cover-build.log; echo "::warning::cover.swift derlenemedi, kapama testi atlanıyor"; exit 0; }
+          echo "[kapama-testi] cover derlendi"
           # Canlı mod testi: 15s çalışır, Kare(5s)/Kare(10s)/Kare(15s) yazar
           "$APP_BIN" --live-test > occlude-test.log 2>&1 &
           APP_PID=$!
-          sleep 5                  # 1. bölüm (açık, 5s) bekle
-          /tmp/cover &             # 2. bölüm: kapayıcıyı aç (5s ömürlü)
+          # Kare(5s) logu çıkınca cover başlat (tam 5s sınırında → 5-10s arası kapalı)
+          for i in $(seq 1 200); do
+            grep -q 'Kare(5s)=' occlude-test.log 2>/dev/null && break
+            sleep 0.1
+          done
+          # cover'ı başlat ve başladığını doğrula
+          ./cover > cover.log 2>&1 &
+          COVER_PID=$!
+          sleep 0.5
+          screencapture -x mac-cover-acik.png || true
+          if kill -0 $COVER_PID 2>/dev/null; then
+            echo "[kapama-testi] cover çalışıyor (PID=$COVER_PID)"
+          else
+            echo "::warning::cover başlatılamadı, kapama testi sonuçları güvenilmez"
+            cat cover.log || true
+          fi
           wait $APP_PID || true
           cat occlude-test.log
+          cat cover.log || true
           # Kare sayılarını çıkar (cumülatif → delta)
           P1=$(grep 'Kare(5s)='  occlude-test.log | grep -oE '[0-9]+$' || echo 0)
           C10=$(grep 'Kare(10s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
@@ -285,10 +340,12 @@ jobs:
             live-test.log
             occlude-test.log
             nocache-test.log
+            toggle-test.log
             mac-live-test.png
             mac-normal-test.png
             mac-ikisi-acik.png
             mac-dock-sol.png
+            mac-cover-acik.png
             normal-test.log
             ui-settings.png
             ui-preview.png
