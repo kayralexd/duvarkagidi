@@ -144,7 +144,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
     private val dedicationBox = JCheckBox("İthaf yazısını göster")
-    private val wallpaperCombo = JComboBox(arrayOf("Kapalı", "Hareketsiz", "Canlı"))
+    private val liveWallpaperBox = JCheckBox("Canlı arka plan")
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) {
@@ -173,11 +173,11 @@ class DesktopApp(private val startHidden: Boolean) {
         if (!startHidden || tray == null || !DesktopSettings.wallpaperMode) showWindow()
         if (isMac) {
             if (DesktopSettings.liveStarting) {
-                // Önceki başlatma ObjC exception ile çöktü
-                DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
+                // Önceki başlatma ObjC exception ile çöktü; sabit resme düş
+                DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.HAREKETSIZ
                 DesktopSettings.markLiveStarting(false)
-                wallpaperCombo.selectedIndex = 0
-                liveStatusLabel.text = "<html><font color=red>Önceki oturumda canlı mod çöktü — devre dışı bırakıldı</font></html>"
+                liveStatusLabel.text = "<html><font color=red>Önceki oturumda canlı mod çöktü — sabit resme geçildi</font></html>"
+                scheduleWallpaper()
             } else if (DesktopSettings.liveWallpaperMode) {
                 startLiveWallpaper()
             }
@@ -219,7 +219,7 @@ class DesktopApp(private val startHidden: Boolean) {
         val row2 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
         row2.add(JLabel("Akıcılık:")); row2.add(fpsBox)
         if (isMac) {
-            row2.add(JLabel("Arka plan:")); row2.add(wallpaperCombo)
+            row2.add(liveWallpaperBox)
         } else {
             row2.add(wallpaperBox)
         }
@@ -271,8 +271,8 @@ class DesktopApp(private val startHidden: Boolean) {
             DesktopSettings.applyTo(state)
         }
         if (isMac) {
-            wallpaperCombo.selectedIndex = DesktopSettings.wallpaperSetting.ordinal
-            wallpaperCombo.addActionListener { applyWallpaperSetting() }
+            liveWallpaperBox.isSelected = DesktopSettings.wallpaperSetting != DesktopSettings.WallpaperMode.KAPALI
+            liveWallpaperBox.addActionListener { applyLiveWallpaper() }
         }
 
         frame.contentPane.layout = BorderLayout()
@@ -303,14 +303,14 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
-    /** Combo seçimi değiştiğinde çağrılır — Kapalı/Hareketsiz/Canlı. */
-    private fun applyWallpaperSetting() {
-        val mode = DesktopSettings.WallpaperMode.entries[wallpaperCombo.selectedIndex]
-        DesktopSettings.wallpaperSetting = mode
-        when (mode) {
-            DesktopSettings.WallpaperMode.CANLI -> startLiveWallpaper()
-            DesktopSettings.WallpaperMode.HAREKETSIZ -> { stopLiveWallpaper(); scheduleWallpaper() }
-            DesktopSettings.WallpaperMode.KAPALI -> stopLiveWallpaper()
+    /** "Canlı arka plan" kutusu değiştiğinde çağrılır. */
+    private fun applyLiveWallpaper() {
+        if (liveWallpaperBox.isSelected) {
+            DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.CANLI
+            startLiveWallpaper()
+        } else {
+            DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
+            stopLiveWallpaper()
         }
     }
 
@@ -324,8 +324,7 @@ class DesktopApp(private val startHidden: Boolean) {
             SwingUtilities.invokeLater {
                 if (!ok) {
                     DesktopSettings.markLiveStarting(false)
-                    DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
-                    wallpaperCombo.selectedIndex = 0
+                    DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.HAREKETSIZ
                     liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
                     scheduleWallpaper()
                 } else {
