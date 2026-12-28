@@ -206,7 +206,6 @@ class DesktopApp(private val startHidden: Boolean) {
             renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
         }
         buildWindow()
-        if (isMac) MacLiveWallpaper.startMonitor()
         setupTray()
         updateLabels()
         applyFps()
@@ -373,6 +372,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
     private fun startLiveWallpaper() {
+        MacLiveWallpaper.startMonitor()
         DesktopSettings.markLiveStarting(true)   // ObjC exception crash guard
         liveStatusLabel.text = "Başlatılıyor…"
         Thread({
@@ -401,6 +401,7 @@ class DesktopApp(private val startHidden: Boolean) {
     /** Canlı modu durdurur; oturum yedek modunu da kapatır. */
     private fun stopLiveWallpaper() {
         MacLiveWallpaper.stop()
+        MacLiveWallpaper.stopMonitor()
         DesktopSettings.markLiveStarting(false)
         sessionWallpaperActive = false
         liveStatusLabel.text = ""
