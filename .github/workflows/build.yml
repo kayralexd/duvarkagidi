@@ -131,8 +131,6 @@ jobs:
               # macOS sürüm numarası 0 ile başlayamaz
               COMMON[3]="1.${VER#0.}"
               ARCH_LABEL=$([ "${{ matrix.label }}" = "macos-intel" ] && echo "intel" || echo "apple-silicon")
-              # Menü çubuğunda görünen ad (CFBundleDisplayName); dosya adları değişmez
-              COMMON+=("--mac-bundle-name" "Canlı Manzara")
               # Önce app-image (testler için), sonra dmg (dağıtım için)
               jpackage --type app-image "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out-app
               jpackage --type dmg "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out
@@ -143,6 +141,8 @@ jobs:
               PLIST=$(find /Volumes/CanliManzara -name Info.plist | head -1)
               [ -n "$PLIST" ] && echo "LSMinimumSystemVersion: $(defaults read "$PLIST" LSMinimumSystemVersion 2>/dev/null || grep -A1 LSMinimum "$PLIST" | tail -1 | xargs)"
               hdiutil detach /Volumes/CanliManzara -quiet || true
+              # İmza durumu (CI'da imzasız olması normaldir)
+              codesign --verify --deep --strict "out-app/CanliManzara.app" && echo "[codesign] OK" || echo "[codesign] İmzasız veya doğrulama başarısız"
               ;;
             linux)
               jpackage --type deb "${COMMON[@]}" --icon desktop/build/icons/icon.png --dest out \
