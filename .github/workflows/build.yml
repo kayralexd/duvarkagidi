@@ -131,6 +131,8 @@ jobs:
               # macOS sürüm numarası 0 ile başlayamaz
               COMMON[3]="1.${VER#0.}"
               ARCH_LABEL=$([ "${{ matrix.label }}" = "macos-intel" ] && echo "intel" || echo "apple-silicon")
+              # Önce app-image (testler için), sonra dmg (dağıtım için)
+              jpackage --type app-image "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out-app
               jpackage --type dmg "${COMMON[@]}" --icon desktop/build/icons/icon.icns --dest out
               cp out/*.dmg "dist/CanliManzara-${NAME}-macos-${ARCH_LABEL}.dmg"
               # LSMinimumSystemVersion bilgisi
@@ -155,10 +157,15 @@ jobs:
         continue-on-error: true
         timeout-minutes: 3
         run: |
-          desktop/build/install/desktop/bin/desktop > normal-test.log 2>&1 &
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" > normal-test.log 2>&1 &
           APP_PID=$!
           sleep 10
           screencapture -x mac-normal-test.png || true
+          # Dock'u sola al, bir görüntü daha
+          defaults write com.apple.dock orientation left && killall Dock && sleep 3 || true
+          screencapture -x mac-dock-sol.png || true
+          defaults write com.apple.dock orientation bottom && killall Dock || true
           if kill -0 $APP_PID 2>/dev/null; then
             echo "[normal-test] Program çalışıyor (PID=$APP_PID)"
             kill $APP_PID 2>/dev/null || true
@@ -175,7 +182,8 @@ jobs:
         timeout-minutes: 3
         run: |
           set -o pipefail
-          desktop/build/install/desktop/bin/desktop --live-test > live-test.log 2>&1 &
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" --live-test > live-test.log 2>&1 &
           APP_PID=$!
           sleep 5
           screencapture -x mac-live-test.png || true
@@ -194,6 +202,7 @@ jobs:
             live-test.log
             mac-live-test.png
             mac-normal-test.png
+            mac-dock-sol.png
             normal-test.log
 
       - uses: actions/upload-artifact@v4

@@ -89,17 +89,23 @@ object DesktopSettings {
             s.weather = Weather.CLEAR; s.temperatureC = 15f; s.windKmh = 10f
         }
         s.showDedication = showDedication
-        // Dock / görev çubuğu yüksekliği: Toolkit.getScreenInsets ekran kenar boşluklarını verir
+        // Dock boşluğu yalnızca masaüstü arka planı/canlı modda uygulanır (wallpaperNavBar ile).
+        // Program penceresinde navBarHeightPx = 0 (yazı pencerenin altına yakın durur).
+        s.navBarHeightPx = 0
         try {
-            val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
-            val gd = ge.defaultScreenDevice
-            val gc = gd.defaultConfiguration
-            val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
-            val scale = gc.defaultTransform.scaleX
-            s.navBarHeightPx = (insets.bottom * scale).toInt()
-            s.dedicationTextSizePx = (18f * scale).toFloat()
+            val gc = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+                .defaultScreenDevice.defaultConfiguration
+            s.dedicationTextSizePx = (18f * gc.defaultTransform.scaleX).toFloat()
         } catch (_: Exception) { }
     }
+
+    /** Masaüstü arka planı / canlı mod için dock alt boşluğunu hesapla. */
+    fun wallpaperNavBar(): Int = try {
+        val gc = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .defaultScreenDevice.defaultConfiguration
+        val insets = java.awt.Toolkit.getDefaultToolkit().getScreenInsets(gc)
+        (insets.bottom * gc.defaultTransform.scaleX).toInt()
+    } catch (_: Exception) { 0 }
 
     /** Uygulama verileri (arka plan resimleri) için klasör */
     val dataDir: File by lazy {

@@ -51,6 +51,8 @@ import javax.swing.UIManager
 import kotlin.math.roundToInt
 
 fun main(args: Array<String>) {
+    // macOS: AWT başlamadan önce uygulama adını ayarla (Dock ve menü çubuğu)
+    if (isMac) System.setProperty("apple.awt.application.name", "Canlı Manzara")
     if ("--live-test" in args) { liveTest(); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
@@ -125,9 +127,12 @@ class DesktopApp(private val startHidden: Boolean) {
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
+    // Dock konumu değişince yazı konumunu güncelle (macOS, 2.5 sn)
+    private val navBarTimer = if (isMac) Timer(2500) { updateNavBarForMode() } else null
 
     fun start() {
         DesktopSettings.applyTo(state)
+        navBarTimer?.start()
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
             if (width != lastW || height != lastH) {
                 lastW = width; lastH = height
@@ -157,6 +162,11 @@ class DesktopApp(private val startHidden: Boolean) {
 
     private fun buildWindow() {
         frame.iconImage = iconImage(64)
+        // Dock / görev çubuğu simgesi
+        try {
+            val tb = java.awt.Taskbar.getTaskbar()
+            if (tb.isSupported(java.awt.Taskbar.Feature.ICON_IMAGE)) tb.iconImage = iconImage(1024)
+        } catch (_: Exception) {}
         frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
         frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(e: WindowEvent) = closeWindow()
@@ -189,7 +199,11 @@ class DesktopApp(private val startHidden: Boolean) {
         row2.add(autostartBox)
         row2.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
         row2.add(dedicationBox)
-        if (isMac) { row2.add(liveWallpaperBox); row2.add(liveStatusLabel) }
+        if (isMac) {
+            val rowLive = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
+            rowLive.add(liveWallpaperBox); rowLive.add(liveStatusLabel)
+            controls.add(rowLive)
+        }
         controls.add(row1); controls.add(row2)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
@@ -262,6 +276,12 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
+    /** Masaüstü arka planı/canlı modda dock boşluğunu uygula; pencere modunda 0. */
+    private fun updateNavBarForMode() {
+        state.navBarHeightPx = if (MacLiveWallpaper.isRunning || DesktopSettings.wallpaperMode)
+            DesktopSettings.wallpaperNavBar() else 0
+    }
+
     /** Checkbox action listener — kullanıcı değiştirdiğinde çağrılır. */
     private fun toggleLiveWallpaper() {
         DesktopSettings.liveWallpaperMode = liveWallpaperBox.isSelected
@@ -285,6 +305,7 @@ class DesktopApp(private val startHidden: Boolean) {
                 } else {
                     liveStatusLabel.text = ""
                     wallpaperTask?.cancel(false); wallpaperTask = null
+                    updateNavBarForMode()
                 }
             }
             // 5 saniye sorunsuz çalışırsa crash guard kaldır
@@ -299,11 +320,13 @@ class DesktopApp(private val startHidden: Boolean) {
     private fun stopLiveWallpaper() {
         MacLiveWallpaper.stop()
         DesktopSettings.markLiveStarting(false)
+        updateNavBarForMode()
         liveStatusLabel.text = ""
         scheduleWallpaper()
     }
 
     private fun exit() {
+        navBarTimer?.stop()
         MacLiveWallpaper.stop()
         DesktopSettings.markLiveStarting(false)
         tray?.let { SystemTray.getSystemTray().remove(it) }
@@ -355,6 +378,7 @@ class DesktopApp(private val startHidden: Boolean) {
         wallpaperTask?.cancel(false)
         wallpaperTask = null
         intervalBox.isEnabled = DesktopSettings.wallpaperMode
+        updateNavBarForMode()
         if (!DesktopSettings.wallpaperMode) return
         val minutes = DesktopSettings.wallpaperMinutes.toLong()
         wallpaperTask = worker.scheduleWithFixedDelay({ updateWallpaper(false) }, 0, minutes, TimeUnit.MINUTES)
