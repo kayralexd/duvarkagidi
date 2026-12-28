@@ -142,6 +142,8 @@ Sürüm çıkmak için: `git tag v0.x.y && git push origin v0.x.y` → Releases 
 
 **Araçlar** (Termux'ta çalışanlar): `git`, `gh` (GitHub CLI).
 
+**Komut yazım kuralı**: Çalışma dizini zaten `~/duvarkagidi`; komutlara `cd ~/duvarkagidi &&` ekleme. `git -C` ve `$(...)` subshell kullanma. Düz `git add`, `git commit -m`, `git push`, `gh run ...` yaz.
+
 ---
 
 ## Geçmişte alınan kararlar
