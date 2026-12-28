@@ -57,6 +57,7 @@ fun main(args: Array<String>) {
     // macOS: AWT başlamadan önce uygulama adını ayarla (Dock ve menü çubuğu)
     if (isMac) System.setProperty("apple.awt.application.name", "Canlı Manzara")
     if ("--live-test" in args) { liveTest(args); return }
+    if ("--ui-screenshot" in args) { uiScreenshot(); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
@@ -116,6 +117,34 @@ private fun liveTest(args: Array<String>) {
                 }
                 println("[live-test] OK")
                 kotlin.system.exitProcess(0)
+            }
+            start()
+        }
+    }
+}
+
+/**
+ * --ui-screenshot: Uygulamayı açar, 3s bekler, ayarlar ekranını fotoğraflar,
+ * önizleme diyaloğunu açar, 2s bekler, ikinci fotoğraf alır, çıkar.
+ */
+private fun uiScreenshot() {
+    SwingUtilities.invokeLater {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        val app = DesktopApp(false)
+        app.start()
+        javax.swing.Timer(3_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                try { Runtime.getRuntime().exec(arrayOf("screencapture", "-x", "ui-settings.png")).waitFor() } catch (_: Exception) {}
+                app.openPreviewForScreenshot()
+                javax.swing.Timer(2_000, null).apply {
+                    isRepeats = false
+                    addActionListener {
+                        try { Runtime.getRuntime().exec(arrayOf("screencapture", "-x", "ui-preview.png")).waitFor() } catch (_: Exception) {}
+                        kotlin.system.exitProcess(0)
+                    }
+                    start()
+                }
             }
             start()
         }
@@ -609,6 +638,9 @@ class DesktopApp(private val startHidden: Boolean) {
         dialog.setLocationRelativeTo(frame)
         dialog.isVisible = true
     }
+
+    /** CI ekran görüntüsü için çağrılır; önizleme diyaloğunu otomatik açar. */
+    fun openPreviewForScreenshot() = showPreview()
 
     private fun iconImage(size: Int): BufferedImage =
         ImageIO.read(IconArt.png(size).inputStream())

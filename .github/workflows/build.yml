@@ -263,6 +263,15 @@ jobs:
           echo "Önbellekli  arka:"; grep '\[perf/' occlude-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
           echo "Önbelleksiz arka:"; grep '\[perf/' nocache-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
 
+      - name: Ayarlar ve önizleme ekran görüntüsü
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" --ui-screenshot > ui-screenshot.log 2>&1 || true
+          cat ui-screenshot.log || true
+
       - uses: actions/upload-artifact@v4
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
@@ -277,6 +286,9 @@ jobs:
             mac-ikisi-acik.png
             mac-dock-sol.png
             normal-test.log
+            ui-settings.png
+            ui-preview.png
+            ui-screenshot.log
 
       - uses: actions/upload-artifact@v4
         with:
