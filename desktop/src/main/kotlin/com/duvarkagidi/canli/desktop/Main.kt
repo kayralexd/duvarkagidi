@@ -32,6 +32,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.imageio.ImageIO
 import javax.swing.BorderFactory
 import javax.swing.BoxLayout
@@ -57,6 +58,7 @@ fun main(args: Array<String>) {
     // macOS: AWT başlamadan önce uygulama adını ayarla (Dock ve menü çubuğu)
     if (isMac) System.setProperty("apple.awt.application.name", "Canlı Manzara")
     if ("--live-test" in args) { liveTest(args); return }
+    if ("--toggle-test" in args) { toggleTest(); return }
     if ("--ui-screenshot" in args) { uiScreenshot(); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
@@ -74,7 +76,12 @@ private fun liveTest(args: Array<String>) {
     val noCache = "--no-cache" in args
     MacLiveWallpaper.enableBackCache = !noCache
     MacLiveWallpaper.perfInterval = 150  // ~5s'de bir perf logu (15s içinde 3 kayıt)
+    MacLiveWallpaper.logFirstFrame = true
     println("[live-test] Başlıyor… önbellek=${!noCache}")
+    val osMXBean = try {
+        java.lang.management.ManagementFactory.getOperatingSystemMXBean()
+            as? com.sun.management.OperatingSystemMXBean
+    } catch (_: Exception) { null }
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
@@ -95,13 +102,25 @@ private fun liveTest(args: Array<String>) {
         } catch (_: Exception) { -1 }
         val yPos = screenH - navBar - textSizePx * 1.2f
         println("[live-test] navBar=$navBar textSizePx=$textSizePx screenH=$screenH yPos=$yPos")
+        // CPU ölçümü: 5s ısınma, 10s ölçüm penceresi
+        var cpuStartNs = 0L
+        var wallStartNs = 0L
+        var framesAt5s = 0
         // Kapama testi için 3 ölçüm noktası: 5s açık / 5s kapalı / 5s açık
-        listOf(5_000 to "5s", 10_000 to "10s").forEach { (ms, label) ->
-            javax.swing.Timer(ms, null).apply {
-                isRepeats = false
-                addActionListener { println("[live-test] Kare($label)=${MacLiveWallpaper.frameCount}") }
-                start()
+        javax.swing.Timer(5_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                framesAt5s = MacLiveWallpaper.frameCount
+                println("[live-test] Kare(5s)=$framesAt5s")
+                cpuStartNs = osMXBean?.processCpuTime ?: 0L
+                wallStartNs = System.nanoTime()
             }
+            start()
+        }
+        javax.swing.Timer(10_000, null).apply {
+            isRepeats = false
+            addActionListener { println("[live-test] Kare(10s)=${MacLiveWallpaper.frameCount}") }
+            start()
         }
         // 15 saniye sonra sonuç yaz ve çık
         javax.swing.Timer(15_000, null).apply {
@@ -109,6 +128,20 @@ private fun liveTest(args: Array<String>) {
             addActionListener {
                 val level = MacLiveWallpaper.lastLevel
                 val frames = MacLiveWallpaper.frameCount
+                val renderApi = MacLiveWallpaper.renderApi
+                // CPU hesapla: 5s–15s arası (10s ölçüm penceresi)
+                val cpuEndNs = osMXBean?.processCpuTime ?: 0L
+                val wallEndNs = System.nanoTime()
+                val measuredFrames = frames - framesAt5s
+                if (osMXBean != null && wallStartNs > 0L) {
+                    val cpuMs = (cpuEndNs - cpuStartNs) / 1_000_000.0
+                    val wallMs = (wallEndNs - wallStartNs) / 1_000_000.0
+                    val cpuPct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                    val cpuPerFrame = if (measuredFrames > 0) cpuMs / measuredFrames else -1.0
+                    println("[live-test] CPU=${cpuPct.toInt()}% kare=$measuredFrames CPU/kare=${"%.2f".format(cpuPerFrame)}ms renderApi=$renderApi")
+                } else {
+                    println("[live-test] CPU=N/A kare=$measuredFrames renderApi=$renderApi")
+                }
                 println("[live-test] Seviye=$level | Kare(15s)=$frames")
                 MacLiveWallpaper.stop()
                 if (level == Int.MIN_VALUE) {
@@ -120,6 +153,41 @@ private fun liveTest(args: Array<String>) {
             }
             start()
         }
+    }
+}
+
+/**
+ * --toggle-test: Canlı modu 10 kez aç/kapat, her döngüde 300ms bekler.
+ * Çökme olmazsa exit 0.
+ */
+private fun toggleTest() {
+    println("[toggle-test] Başlıyor… 10 döngü")
+    SwingUtilities.invokeLater {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        val state = SceneState()
+        DesktopSettings.applyTo(state)
+        state.sceneId = SceneId.ISTANBUL
+        var cycle = 0
+        fun step() {
+            if (cycle >= 20) {
+                println("[toggle-test] OK: 10 döngü tamamlandı, çökme yok")
+                MacLiveWallpaper.stop()
+                MacLiveWallpaper.stopMonitor()
+                kotlin.system.exitProcess(0)
+            }
+            if (cycle % 2 == 0) {
+                println("[toggle-test] Aç ${cycle / 2 + 1}/10")
+                MacLiveWallpaper.startMonitor()
+                MacLiveWallpaper.start(state, 30)
+            } else {
+                println("[toggle-test] Kapat ${cycle / 2 + 1}/10")
+                MacLiveWallpaper.stop()
+                MacLiveWallpaper.stopMonitor()
+            }
+            cycle++
+            javax.swing.Timer(300, null).apply { isRepeats = false; addActionListener { step() }; start() }
+        }
+        step()
     }
 }
 
@@ -170,6 +238,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private var trayHintShown = false
     /** Oturuma özel JPEG yedek modu (live başarısız olunca; ayar kaydedilmez). */
     private var sessionWallpaperActive = false
+    private val firstFrameLogged = AtomicBoolean(false)
     /** Önizleme modu açıkken true; state ayarlar yerine preview değerlerini taşır. */
     private var previewActive = false
 
@@ -204,6 +273,7 @@ class DesktopApp(private val startHidden: Boolean) {
             }
             state.navBarHeightPx = 0  // program penceresinde dock boşluğu yok
             renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
+            if (firstFrameLogged.compareAndSet(false, true)) println("[app] İlk kare çizildi")
         }
         buildWindow()
         setupTray()
@@ -274,8 +344,11 @@ class DesktopApp(private val startHidden: Boolean) {
         } else {
             row2.add(wallpaperBox)
         }
-        row2.add(intervalBox)
-        row2.add(JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } })
+        val nowButton = JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } }
+        if (!isMac) {
+            row2.add(intervalBox)
+            row2.add(nowButton)
+        }
         if (isMac) row2.add(liveStatusLabel)
         val row3 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
         row3.add(autostartBox)
@@ -333,7 +406,12 @@ class DesktopApp(private val startHidden: Boolean) {
         frame.contentPane.add(layer, BorderLayout.CENTER)
         frame.contentPane.add(controls, BorderLayout.SOUTH)
         frame.pack()
-        frame.setLocationRelativeTo(null)
+        // Dock ve menü çubuğu dışındaki kullanılabilir alana sığdır
+        val avail = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        val fw = frame.width.coerceAtMost(avail.width)
+        val fh = frame.height.coerceAtMost(avail.height)
+        frame.setSize(fw, fh)
+        frame.setLocation(avail.x + (avail.width - fw) / 2, avail.y + (avail.height - fh) / 2)
     }
 
     private fun showWindow() {
