@@ -338,14 +338,13 @@ jobs:
 
       - name: Mac duraklatma testi (başka uygulama vs Finder)
         if: startsWith(matrix.label, 'macos')
-        continue-on-error: true
         timeout-minutes: 2
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
-          "$APP_BIN" --pause-test > pause-test.log 2>&1 || true
+          "$APP_BIN" --pause-test > pause-test.log 2>&1
           cat pause-test.log
           echo "--- duraklatma özeti ---"
-          grep 'Faz2 bitti\|Faz3 bitti\|özet\|Duraklatma\|Normal' pause-test.log || echo "(log yok)"
+          grep 'Faz2 bitti\|Faz3 bitti\|bundle\|OK\|HATA' pause-test.log || echo "(log yok)"
 
       - name: Mac canlı arka plan + pencere CPU testi
         if: startsWith(matrix.label, 'macos')

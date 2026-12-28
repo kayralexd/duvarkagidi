@@ -55,17 +55,17 @@ object MacLiveWallpaper {
     var enableBackCache = true
     /** SceneRenderer.perfInterval; start() çağrısından önce ayarlanmalı. */
     var perfInterval = 300
-    /** true → öndeki uygulamaya göre canlı arka plan duraklatılır. */
-    var pauseWhenActive = true
+    /** true → öndeki uygulamaya göre canlı arka plan duraklatılır; false yapılınca hemen devam eder. */
+    @Volatile var pauseWhenActive = true
+        set(value) { field = value; if (!value) frontmostPaused = false }
     /** true → başka uygulama öndeyken rendering 1 kare/dk'ya düşürülür. */
     @Volatile var frontmostPaused = false; private set
+    /** Son ölçülen öndeki uygulamanın bundle ID'si (frontmostCb tarafından güncellenir). */
+    @Volatile var lastFrontmostBundle: String? = null; private set
 
     private val myPid = ProcessHandle.current().pid()
     @Volatile private var frontmostPending = false
     @Volatile private var frontmostCbAdded = false
-
-    /** Test modunda doğrudan duraklatma durumunu ayarlar (NSWorkspace sorgulamaz). */
-    fun testSetFrontmostPaused(paused: Boolean) { frontmostPaused = paused }
 
     private val frontmostCb: DispatchWorkFn = object : DispatchWorkFn {
         override fun invoke(ctx: Pointer?) {
@@ -78,6 +78,7 @@ object MacLiveWallpaper {
                 val pid = msgI(frontApp, sel("processIdentifier"))
                 val bundleNS = msgP(frontApp, sel("bundleIdentifier"))
                 val bundle = bundleNS?.let { msgP(it, sel("UTF8String"))?.getString(0, "UTF-8") }
+                lastFrontmostBundle = bundle
                 frontmostPaused = pid.toLong() != myPid &&
                     bundle != "com.apple.finder" &&
                     !bundle.isNullOrEmpty()
@@ -329,6 +330,11 @@ object MacLiveWallpaper {
         val layer = SkiaLayer()
         val renderer = SceneRenderer(state).also { it.perfInterval = perfInterval }
         private var lastW = 0; private var lastH = 0
+        /** İlk 60 kare çizilmeden frontmostPaused devreye girmesin. Boyut değişince sıfırlanır. */
+        @Volatile private var warmupFrames = 0
+        /** Animasyon saati (ms): her karede en fazla 100ms ilerler; duraklatmada sıçramayı önler. */
+        private var animMs = 0L
+        private var lastNanoTime = 0L
         /** applyNSWindowConfig tamamlanınca set edilir; monitor thread synchronized blok içinde okur. */
         @Volatile var nativeWin: Pointer? = null
         /** monitor thread tarafından güncellenir; true = tamamen örtülü → çizme. */
@@ -350,7 +356,8 @@ object MacLiveWallpaper {
         }
 
         val timer = Timer(1000 / fps.coerceIn(5, 60)) {
-            if (!renderingEnabled || isOccluded || frontmostPaused) return@Timer
+            if (!renderingEnabled || isOccluded) return@Timer
+            if (frontmostPaused && warmupFrames >= 60) return@Timer
             layer.needRender()
         }
 
@@ -371,11 +378,19 @@ object MacLiveWallpaper {
 
             renderer.backCache = if (enableBackCache) DesktopBackCache() else null
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
-                if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
+                if (w != lastW || h != lastH) {
+                    lastW = w; lastH = h; renderer.setSize(w, h)
+                    warmupFrames = 0  // boyut değişince warmup yeniden başlar
+                    lastNanoTime = 0L
+                }
                 state.navBarHeightPx = cachedNavBar  // monitor thread 2 sn'de bir günceller
-                renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
+                val deltaNs = if (lastNanoTime > 0L) (nanoTime - lastNanoTime).coerceAtMost(100_000_000L) else 0L
+                animMs += deltaNs / 1_000_000L
+                lastNanoTime = nanoTime
+                renderer.draw(android.graphics.Canvas(canvas), animMs)
                 val fc = _frameCount.incrementAndGet()
                 if (fc == 1 && logFirstFrame) println("[live-test] KARE1")
+                if (warmupFrames < 60) warmupFrames++
             }
             layer.preferredSize = Dimension(bounds.width, bounds.height)
             frame.contentPane.add(layer)

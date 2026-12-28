@@ -164,19 +164,16 @@ private fun liveTest(args: Array<String>) {
 }
 
 /**
- * --pause-test: Duraklatma özelliğini simüle eder.
- * Faz1 (0-5s): ısınma. Faz2 (5-20s): frontmostPaused=true (başka uygulama).
- * Faz3 (20-35s): frontmostPaused=false (Finder/biz). CPU ve kare loglanır.
+ * --pause-test: NSWorkspace frontmost tespitini gerçek uygulamalarla doğrular.
+ * 5s: open TextEdit → 6s baseline → 20s ölç (paused, max 5 kare).
+ * 20s: open Finder  → 21s baseline → 35s ölç (normal, min 200 kare).
+ * Eşikler tutmazsa exit 1.
  */
 private fun pauseTest() {
     MacLiveWallpaper.enableBackCache = true
     MacLiveWallpaper.logFirstFrame = true
     MacLiveWallpaper.pauseWhenActive = true
     println("[pause-test] Başlıyor…")
-    val osMXBean = try {
-        java.lang.management.ManagementFactory.getOperatingSystemMXBean()
-            as? com.sun.management.OperatingSystemMXBean
-    } catch (_: Throwable) { null }
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
@@ -188,53 +185,69 @@ private fun pauseTest() {
             System.err.println("[pause-test] HATA: ${MacLiveWallpaper.lastError}")
             kotlin.system.exitProcess(1)
         }
-        var frames5s = 0; var cpu5sNs = 0L; var wall5sNs = 0L
-        var frames20s = 0; var cpu20sNs = 0L; var wall20sNs = 0L
-        // Faz2: 5s'de duraklatmayı başlat, CPU ölçümünü başlat
+        var frames6s = 0; var frames21s = 0
+        // 5s: TextEdit'i öne getir
         javax.swing.Timer(5_000, null).apply {
             isRepeats = false
             addActionListener {
-                frames5s = MacLiveWallpaper.frameCount
-                cpu5sNs = osMXBean?.processCpuTime ?: 0L
-                wall5sNs = System.nanoTime()
-                MacLiveWallpaper.testSetFrontmostPaused(true)
-                println("[pause-test] Faz2: duraklatıldı (başka uygulama öndeymiş gibi) kare=$frames5s")
+                try { ProcessBuilder("open", "-a", "TextEdit").start() } catch (e: Exception) {
+                    System.err.println("[pause-test] open TextEdit başarısız: ${e.message}")
+                }
+                println("[pause-test] Faz2: open -a TextEdit bundle=${MacLiveWallpaper.lastFrontmostBundle}")
             }
             start()
         }
-        // Faz3: 20s'de duraklatmayı kaldır
+        // 6s: TextEdit öne geçtikten 1s sonra baseline al
+        javax.swing.Timer(6_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                frames6s = MacLiveWallpaper.frameCount
+                println("[pause-test] TextEdit+1s baseline kare=$frames6s bundle=${MacLiveWallpaper.lastFrontmostBundle}")
+            }
+            start()
+        }
+        // 20s: TextEdit fazını bitir, Finder'ı aç
         javax.swing.Timer(20_000, null).apply {
             isRepeats = false
             addActionListener {
-                frames20s = MacLiveWallpaper.frameCount
-                cpu20sNs = osMXBean?.processCpuTime ?: 0L
-                wall20sNs = System.nanoTime()
-                MacLiveWallpaper.testSetFrontmostPaused(false)
-                val pausedF = frames20s - frames5s
-                val cpuMs = if (wall5sNs > 0L) (cpu20sNs - cpu5sNs) / 1_000_000.0 else -1.0
-                val wallMs = if (wall5sNs > 0L) (wall20sNs - wall5sNs) / 1_000_000.0 else -1.0
-                val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
-                println("[pause-test] Faz2 bitti (15s, başka uygulama): kare=$pausedF CPU=${pct.toInt()}%")
-                println("[pause-test] Faz3: devam ediyor (Finder/biz öndeymiş gibi)")
+                val frames20s = MacLiveWallpaper.frameCount
+                val pausedF = frames20s - frames6s
+                val bundle = MacLiveWallpaper.lastFrontmostBundle
+                println("[pause-test] Faz2 bitti (TextEdit 14s): kare=$pausedF bundle=$bundle")
+                if (pausedF > 5) {
+                    System.err.println("[pause-test] HATA: TextEdit öndeyken kare=$pausedF (max 5 bekleniyor)")
+                    MacLiveWallpaper.stop(); MacLiveWallpaper.stopMonitor()
+                    kotlin.system.exitProcess(1)
+                }
+                try { ProcessBuilder("open", "-a", "Finder").start() } catch (e: Exception) {
+                    System.err.println("[pause-test] open Finder başarısız: ${e.message}")
+                }
+                println("[pause-test] Faz3: open -a Finder")
             }
             start()
         }
-        // Bitir: 35s'de rapor yaz
+        // 21s: Finder öne geçtikten 1s sonra baseline al
+        javax.swing.Timer(21_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                frames21s = MacLiveWallpaper.frameCount
+                println("[pause-test] Finder+1s baseline kare=$frames21s bundle=${MacLiveWallpaper.lastFrontmostBundle}")
+            }
+            start()
+        }
+        // 35s: Finder fazını bitir
         javax.swing.Timer(35_000, null).apply {
             isRepeats = false
             addActionListener {
                 val frames35s = MacLiveWallpaper.frameCount
-                val cpu35sNs = osMXBean?.processCpuTime ?: 0L
-                val wall35sNs = System.nanoTime()
-                val normalF = frames35s - frames20s
-                val cpuMs = if (wall20sNs > 0L) (cpu35sNs - cpu20sNs) / 1_000_000.0 else -1.0
-                val wallMs = if (wall20sNs > 0L) (wall35sNs - wall20sNs) / 1_000_000.0 else -1.0
-                val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
-                println("[pause-test] Faz3 bitti (15s, Finder/biz): kare=$normalF CPU=${pct.toInt()}%")
-                println("[pause-test] --- özet ---")
-                println("[pause-test] Duraklatma (başka uygulama): kare=${frames20s - frames5s}")
-                println("[pause-test] Normal (Finder/biz): kare=$normalF")
+                val normalF = frames35s - frames21s
+                val bundle = MacLiveWallpaper.lastFrontmostBundle
+                println("[pause-test] Faz3 bitti (Finder 14s): kare=$normalF bundle=$bundle")
                 MacLiveWallpaper.stop(); MacLiveWallpaper.stopMonitor()
+                if (normalF < 200) {
+                    System.err.println("[pause-test] HATA: Finder öndeyken kare=$normalF (min 200 bekleniyor)")
+                    kotlin.system.exitProcess(1)
+                }
                 println("[pause-test] OK")
                 kotlin.system.exitProcess(0)
             }
@@ -288,6 +301,7 @@ private fun liveWindowTest() {
             as? com.sun.management.OperatingSystemMXBean
     } catch (_: Throwable) { null }
     MacLiveWallpaper.enableBackCache = true
+    MacLiveWallpaper.pauseWhenActive = false
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val liveState = SceneState()
