@@ -40,6 +40,33 @@ object MacLiveWallpaper {
     val frameCount: Int get() = _frameCount.get()
     var lastError: String? = null; private set
 
+    /** Ekran uykuda veya kilitliyken false; timer bu bayrağı kontrol eder. */
+    @Volatile var renderingEnabled = true; private set
+    @Volatile private var monitorActive = false
+
+    fun startMonitor() {
+        if (monitorActive) return
+        monitorActive = true
+        Thread({
+            while (monitorActive) {
+                renderingEnabled = isSessionActive() && !isDisplayAsleep()
+                Thread.sleep(500)
+            }
+        }, "render-monitor").apply { isDaemon = true }.start()
+    }
+
+    fun stopMonitor() { monitorActive = false }
+
+    private fun isSessionActive(): Boolean = try {
+        val ws = msgP(cls("NSWorkspace"), sel("sharedWorkspace")) ?: return true
+        msgI(ws, sel("isSessionActive")) != 0
+    } catch (_: Exception) { true }
+
+    private fun isDisplayAsleep(): Boolean = try {
+        val mainId = cgMainDisplayID.invokeInt(emptyArray())
+        cgDisplayIsAsleep.invokeInt(arrayOf(mainId)) != 0
+    } catch (_: Exception) { false }
+
     // ── Dispatch / JNA (lazy — macOS dışında hiç yüklenmez) ─────────────────
 
     private const val CG_DESKTOP_WINDOW_LEVEL_KEY = 2  // kCGDesktopWindowLevelKey
@@ -60,8 +87,10 @@ object MacLiveWallpaper {
     // _dispatch_main_q: AppKit main thread'in GCD kuyruğu (struct; getGlobalVariableAddress = adres = kuyruk ptr)
     private val mainQueuePtr: Pointer by lazy { sysLib.getGlobalVariableAddress("_dispatch_main_q") }
     private val dispatchAsyncF by lazy { sysLib.getFunction("dispatch_async_f") }
-    private val cgLevelForKey  by lazy { cgLib.getFunction("CGWindowLevelForKey") }
-    private val objcSend       by lazy { objcLib.getFunction("objc_msgSend") }
+    private val cgLevelForKey    by lazy { cgLib.getFunction("CGWindowLevelForKey") }
+    private val cgMainDisplayID  by lazy { cgLib.getFunction("CGMainDisplayID") }
+    private val cgDisplayIsAsleep by lazy { cgLib.getFunction("CGDisplayIsAsleep") }
+    private val objcSend         by lazy { objcLib.getFunction("objc_msgSend") }
     private val objcGetCls     by lazy { objcLib.getFunction("objc_getClass") }
     private val selReg         by lazy { objcLib.getFunction("sel_registerName") }
 
@@ -179,7 +208,7 @@ object MacLiveWallpaper {
         val layer = SkiaLayer()
         val renderer = SceneRenderer(state)
         private var lastW = 0; private var lastH = 0
-        val timer = Timer(1000 / fps.coerceIn(5, 60)) { layer.needRender() }
+        val timer = Timer(1000 / fps.coerceIn(5, 60)) { if (renderingEnabled) layer.needRender() }
 
         fun create() {
             frame.isUndecorated = true

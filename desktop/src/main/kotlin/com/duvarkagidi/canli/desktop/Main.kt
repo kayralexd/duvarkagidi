@@ -134,7 +134,10 @@ class DesktopApp(private val startHidden: Boolean) {
     private val liveWallpaperBox = JCheckBox("Canlı arka plan (deneysel)")
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
-    private val frameTimer = Timer(33) { if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0) layer.needRender() }
+    private val frameTimer = Timer(33) {
+        val displayOk = !isMac || MacLiveWallpaper.renderingEnabled
+        if (frame.isShowing && frame.extendedState and Frame.ICONIFIED == 0 && displayOk) layer.needRender()
+    }
 
     fun start() {
         DesktopSettings.applyTo(state)
@@ -147,6 +150,7 @@ class DesktopApp(private val startHidden: Boolean) {
             renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
         }
         buildWindow()
+        if (isMac) MacLiveWallpaper.startMonitor()
         setupTray()
         updateLabels()
         applyFps()
@@ -326,6 +330,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     private fun exit() {
         MacLiveWallpaper.stop()
+        MacLiveWallpaper.stopMonitor()
         DesktopSettings.markLiveStarting(false)
         tray?.let { SystemTray.getSystemTray().remove(it) }
         worker.shutdownNow()
