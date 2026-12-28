@@ -277,7 +277,7 @@ jobs:
           cat ui-screenshot.log || true
 
       - uses: actions/upload-artifact@v4
-        if: startsWith(matrix.label, 'macos')
+        if: always() && startsWith(matrix.label, 'macos')
         continue-on-error: true
         with:
           name: mac-live-test-${{ matrix.label }}
