@@ -6,6 +6,7 @@ import com.duvarkagidi.canli.data.OpenMeteo
 import com.duvarkagidi.canli.scene.SceneId
 import com.duvarkagidi.canli.scene.SceneRenderer
 import com.duvarkagidi.canli.scene.SceneState
+import com.duvarkagidi.canli.scene.Weather
 import org.jetbrains.skiko.SkiaLayer
 import org.jetbrains.skiko.SkikoRenderDelegate
 import java.awt.BorderLayout
@@ -25,6 +26,7 @@ import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 import java.awt.image.BufferedImage
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
@@ -44,6 +46,7 @@ import javax.swing.JList
 import javax.swing.JOptionPane
 import javax.swing.JPanel
 import javax.swing.JScrollPane
+import javax.swing.JSlider
 import javax.swing.JTextField
 import javax.swing.SwingUtilities
 import javax.swing.Timer
@@ -124,7 +127,8 @@ private fun liveTest(args: Array<String>) {
  * isteğe bağlı olarak masaüstü arka planını düzenli aralıklarla günceller.
  */
 class DesktopApp(private val startHidden: Boolean) {
-    private val state = SceneState()
+    private val state = SceneState()       // pencere oluşturucu (önizleme bu state'i değiştirir)
+    private val liveState = SceneState()   // canlı duvar kâğıdı her zaman gerçek ayarlarla
     private val renderer = SceneRenderer(state)
     private val layer = SkiaLayer()
     private val frame = JFrame("Tuğçe hocama · Canlı Manzara")
@@ -137,6 +141,8 @@ class DesktopApp(private val startHidden: Boolean) {
     private var trayHintShown = false
     /** Oturuma özel JPEG yedek modu (live başarısız olunca; ayar kaydedilmez). */
     private var sessionWallpaperActive = false
+    /** Önizleme modu açıkken true; state ayarlar yerine preview değerlerini taşır. */
+    private var previewActive = false
 
     private val cityLabel = JLabel()
     private val weatherLabel = JLabel()
@@ -160,6 +166,7 @@ class DesktopApp(private val startHidden: Boolean) {
             DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.CANLI
         }
         DesktopSettings.applyTo(state)
+        DesktopSettings.applyTo(liveState)
         renderer.backCache = DesktopBackCache()
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
             if (width != lastW || height != lastH) {
@@ -211,7 +218,7 @@ class DesktopApp(private val startHidden: Boolean) {
         frame.addWindowListener(object : WindowAdapter() {
             override fun windowClosing(e: WindowEvent) = closeWindow()
         })
-        layer.preferredSize = Dimension(1100, 620)
+        layer.preferredSize = Dimension(1024, 580)
         layer.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) { if (e.clickCount == 2) toggleFullscreen() }
         })
@@ -246,6 +253,7 @@ class DesktopApp(private val startHidden: Boolean) {
         row3.add(autostartBox)
         row3.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
         row3.add(dedicationBox)
+        row3.add(JButton("Önizleme…").apply { addActionListener { showPreview() } })
         controls.add(row1); controls.add(row2); controls.add(row3)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
@@ -254,7 +262,8 @@ class DesktopApp(private val startHidden: Boolean) {
         sceneBox.selectedIndex = DesktopSettings.scene.ordinal
         sceneBox.addActionListener {
             DesktopSettings.scene = SceneId.fromOrdinal(sceneBox.selectedIndex)
-            DesktopSettings.applyTo(state)
+            DesktopSettings.applyTo(liveState)
+            if (!previewActive) DesktopSettings.applyTo(state)
             if (DesktopSettings.wallpaperMode) worker.execute { updateWallpaper(false) }
         }
         fpsBox.selectedIndex = when (DesktopSettings.fps) { 20 -> 1; 12 -> 2; else -> 0 }
@@ -284,7 +293,8 @@ class DesktopApp(private val startHidden: Boolean) {
         dedicationBox.isSelected = DesktopSettings.showDedication
         dedicationBox.addActionListener {
             DesktopSettings.showDedication = dedicationBox.isSelected
-            DesktopSettings.applyTo(state)
+            DesktopSettings.applyTo(liveState)
+            if (!previewActive) DesktopSettings.applyTo(state)
         }
         if (isMac) {
             liveWallpaperBox.isSelected = DesktopSettings.wallpaperSetting != DesktopSettings.WallpaperMode.KAPALI
@@ -338,7 +348,7 @@ class DesktopApp(private val startHidden: Boolean) {
         liveStatusLabel.text = "Başlatılıyor…"
         Thread({
             var ok = false
-            SwingUtilities.invokeAndWait { ok = MacLiveWallpaper.start(state, DesktopSettings.fps) }
+            SwingUtilities.invokeAndWait { ok = MacLiveWallpaper.start(liveState, DesktopSettings.fps) }
             SwingUtilities.invokeLater {
                 if (!ok) {
                     DesktopSettings.markLiveStarting(false)
@@ -450,7 +460,8 @@ class DesktopApp(private val startHidden: Boolean) {
             false
         }
         SwingUtilities.invokeLater {
-            DesktopSettings.applyTo(state)
+            DesktopSettings.applyTo(liveState)
+            if (!previewActive) DesktopSettings.applyTo(state)
             updateLabels()
             if (!ok && force) JOptionPane.showMessageDialog(frame, "Hava verisi alınamadı. İnternet bağlantısını kontrol et.")
         }
@@ -509,7 +520,8 @@ class DesktopApp(private val startHidden: Boolean) {
             val i = list.selectedIndex
             if (i < 0 || i >= displayed.size) return
             DesktopSettings.saveCity(displayed[i])
-            DesktopSettings.applyTo(state)
+            DesktopSettings.applyTo(liveState)
+            if (!previewActive) DesktopSettings.applyTo(state)
             updateLabels()
             dialog.dispose()
             worker.execute { refreshWeather(force = true) }
@@ -537,6 +549,64 @@ class DesktopApp(private val startHidden: Boolean) {
         dialog.pack()
         dialog.setLocationRelativeTo(frame)
         showLocal("")
+        dialog.isVisible = true
+    }
+
+    /** Önizleme diyaloğu: pencere sahnesini test saati/hava/sahneyle gösterir. */
+    private fun showPreview() {
+        if (previewActive) return
+        previewActive = true
+        // Şu anki yerel saati başlangıç değeri olarak al
+        val cal = Calendar.getInstance(state.timeZone)
+        val dialog = JDialog(frame, "Önizleme", false)
+        val hourSlider = JSlider(0, 23, cal.get(Calendar.HOUR_OF_DAY))
+        hourSlider.majorTickSpacing = 6; hourSlider.minorTickSpacing = 1; hourSlider.paintTicks = true; hourSlider.paintLabels = true
+        val hourLabel = JLabel("%02d:00".format(cal.get(Calendar.HOUR_OF_DAY)))
+        val weatherCombo = JComboBox(Weather.entries.map { it.label }.toTypedArray())
+        weatherCombo.selectedIndex = state.weather.ordinal
+        val sceneCombo = JComboBox(SceneId.entries.map { it.label }.toTypedArray())
+        sceneCombo.selectedIndex = state.sceneId.ordinal
+
+        fun applyPreview() {
+            val h = hourSlider.value
+            hourLabel.text = "%02d:00".format(h)
+            val c = Calendar.getInstance(state.timeZone)
+            c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
+            state.timeOverrideMs = c.timeInMillis
+            state.weather = Weather.fromOrdinal(weatherCombo.selectedIndex)
+            state.sceneId = SceneId.fromOrdinal(sceneCombo.selectedIndex)
+        }
+
+        fun revert() {
+            previewActive = false
+            state.timeOverrideMs = -1L
+            DesktopSettings.applyTo(state)
+            dialog.dispose()
+        }
+
+        hourSlider.addChangeListener { applyPreview() }
+        weatherCombo.addActionListener { applyPreview() }
+        sceneCombo.addActionListener { applyPreview() }
+        applyPreview()
+
+        val row1 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 4))
+        row1.add(JLabel("Saat:")); row1.add(hourSlider); row1.add(hourLabel)
+        val row2 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 4))
+        row2.add(JLabel("Hava:")); row2.add(weatherCombo)
+        val row3 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 4))
+        row3.add(JLabel("Sahne:")); row3.add(sceneCombo)
+        val btnRow = JPanel(FlowLayout(FlowLayout.RIGHT, 8, 4))
+        btnRow.add(JButton("Gerçek havaya dön").apply { addActionListener { revert() } })
+        btnRow.add(JButton("Kapat").apply { addActionListener { revert() } })
+        val panel = JPanel()
+        panel.layout = BoxLayout(panel, BoxLayout.Y_AXIS)
+        panel.border = BorderFactory.createEmptyBorder(8, 8, 4, 8)
+        panel.add(row1); panel.add(row2); panel.add(row3); panel.add(btnRow)
+        dialog.contentPane.add(panel)
+        dialog.defaultCloseOperation = JDialog.DO_NOTHING_ON_CLOSE
+        dialog.addWindowListener(object : WindowAdapter() { override fun windowClosing(e: WindowEvent) { revert() } })
+        dialog.pack()
+        dialog.setLocationRelativeTo(frame)
         dialog.isVisible = true
     }
 
