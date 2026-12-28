@@ -28,8 +28,16 @@ fun main(args: Array<String>) {
         Shot("yatay-sabah", 1280, 720, at(8, 15), Weather.CLEAR, 6f),
         Shot("yatay-gece-kar", 1280, 720, at(22, 0), Weather.SNOW, -3f),
     )
+    val tropicalShots = listOf(
+        Shot("dikey-gunduz", 540, 1170, at(12, 0), Weather.CLEAR, 28f),
+        Shot("dikey-gunbatimi", 540, 1170, at(18, 25), Weather.CLEAR, 27f),
+        Shot("dikey-gece", 540, 1170, at(22, 0), Weather.CLEAR, 25f),
+        Shot("dikey-yagmur", 540, 1170, at(14, 0), Weather.RAIN, 26f),
+        Shot("yatay-gunduz", 1280, 720, at(13, 0), Weather.PARTLY_CLOUDY, 29f),
+    )
     for (id in SceneId.entries) {
-        for (s in shots) {
+        val list = if (id == SceneId.TROPICAL) tropicalShots else shots
+        for (s in list) {
             val state = SceneState().apply {
                 sceneId = id; latitude = 41.01; longitude = 28.98; timeZone = tz
                 timeOverrideMs = s.time; weather = s.weather; temperatureC = s.temp; windKmh = 8f

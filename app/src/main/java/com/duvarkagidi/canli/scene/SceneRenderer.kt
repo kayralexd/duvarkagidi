@@ -22,6 +22,7 @@ import com.duvarkagidi.canli.scene.paris.ParisScene
 import com.duvarkagidi.canli.scene.london.LondonScene
 import com.duvarkagidi.canli.scene.newyork.NewYorkScene
 import com.duvarkagidi.canli.scene.nature.NatureScene
+import com.duvarkagidi.canli.scene.tropical.TropicalScene
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.exp
@@ -111,6 +112,7 @@ class SceneRenderer(private val state: SceneState) {
         SceneId.LONDON -> LondonScene()
         SceneId.PARIS -> ParisScene()
         SceneId.CAPPADOCIA -> CappadociaScene()
+        SceneId.TROPICAL -> TropicalScene()
     }
 
     private fun rebuild() {
