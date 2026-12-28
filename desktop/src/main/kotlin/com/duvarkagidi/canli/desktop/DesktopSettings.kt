@@ -58,6 +58,9 @@ object DesktopSettings {
     var showDedication: Boolean
         get() = p.getBoolean("show_dedication", true)
         set(v) = p.putBoolean("show_dedication", v)
+    var pauseWhenActive: Boolean
+        get() = p.getBoolean("pause_when_active", true)
+        set(v) = p.putBoolean("pause_when_active", v)
 
     /** Crash guard: canlı mod başlarken true yazılır, 5s sorunsuz çalışınca silinir. */
     val liveStarting: Boolean get() = p.getBoolean("live_starting", false)

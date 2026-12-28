@@ -55,11 +55,45 @@ object MacLiveWallpaper {
     var enableBackCache = true
     /** SceneRenderer.perfInterval; start() çağrısından önce ayarlanmalı. */
     var perfInterval = 300
+    /** true → öndeki uygulamaya göre canlı arka plan duraklatılır. */
+    var pauseWhenActive = true
+    /** true → başka uygulama öndeyken rendering 1 kare/dk'ya düşürülür. */
+    @Volatile var frontmostPaused = false; private set
+
+    private val myPid = ProcessHandle.current().pid()
+    @Volatile private var frontmostPending = false
+    @Volatile private var frontmostCbAdded = false
+
+    /** Test modunda doğrudan duraklatma durumunu ayarlar (NSWorkspace sorgulamaz). */
+    fun testSetFrontmostPaused(paused: Boolean) { frontmostPaused = paused }
+
+    private val frontmostCb: DispatchWorkFn = object : DispatchWorkFn {
+        override fun invoke(ctx: Pointer?) {
+            try {
+                if (!pauseWhenActive) { frontmostPaused = false; return }
+                val workspace = msgP(cls("NSWorkspace"), sel("sharedWorkspace"))
+                    ?: run { frontmostPaused = false; return }
+                val frontApp = msgP(workspace, sel("frontmostApplication"))
+                    ?: run { frontmostPaused = false; return }
+                val pid = msgI(frontApp, sel("processIdentifier"))
+                val bundleNS = msgP(frontApp, sel("bundleIdentifier"))
+                val bundle = bundleNS?.let { msgP(it, sel("UTF8String"))?.getString(0, "UTF-8") }
+                frontmostPaused = pid.toLong() != myPid &&
+                    bundle != "com.apple.finder" &&
+                    !bundle.isNullOrEmpty()
+            } catch (_: Exception) {
+                frontmostPaused = false
+            } finally {
+                frontmostPending = false
+            }
+        }
+    }
 
     /** Skiko render API'si (METAL, OPENGL, vb.); ilk ScreenWin'den okunur. */
     val renderApi: String get() = screenWins.firstOrNull()?.layer?.renderApi?.toString() ?: "N/A"
 
     fun startMonitor() {
+        if (!frontmostCbAdded) { activeCallbacks.add(frontmostCb); frontmostCbAdded = true }
         // Önceki thread varsa durdur (hızlı aç/kapat: yeni nesil = eski thread kendisi çıkar)
         val prevThread = monitorThread
         monitorActive = false
@@ -72,32 +106,24 @@ object MacLiveWallpaper {
                 val active = isSessionActive() && !isDisplayAsleep()
                 // stopMonitor sonrası eski thread renderingEnabled'ı false yapmasın
                 if (monitorGeneration == myGen) renderingEnabled = active
-                // occlusionState'i AppKit main thread'inde oku (async dispatch, EDT kilitlemez)
+                // occlusionState'i AppKit main thread'inde oku; pencere başına tek callback nesnesi
                 for (sw in synchronized(screenWins) { screenWins.toList() }) {
                     if (sw.occlusionPending) continue
-                    val win = synchronized(sw) { sw.nativeWin } ?: continue
+                    if (synchronized(sw) { sw.nativeWin } == null) continue
                     sw.occlusionPending = true
-                    val cb = object : DispatchWorkFn {
-                        override fun invoke(ctx: Pointer?) {
-                            try {
-                                val w = synchronized(sw) { sw.nativeWin }
-                                if (w != null) sw.isOccluded = (msgL(w, sel("occlusionState")) and 2L) == 0L
-                            } catch (_: Exception) {
-                            } finally {
-                                sw.occlusionPending = false
-                                activeCallbacks.remove(this)
-                            }
-                        }
-                    }
-                    activeCallbacks.add(cb)
-                    dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, cb))
+                    dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, sw.occlusionCb))
+                }
+                // Öndeki uygulama kontrolü — döngü başına bir dispatch, callback nesnesi tekrar kullanılır
+                if (!frontmostPending && pauseWhenActive) {
+                    frontmostPending = true
+                    dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, frontmostCb))
                 }
                 val now = System.currentTimeMillis()
                 if (now - navBarTs >= 2000L) {
                     cachedNavBar = DesktopSettings.wallpaperNavBar()
                     navBarTs = now
                 }
-                try { Thread.sleep(100) } catch (_: InterruptedException) { break }
+                try { Thread.sleep(300) } catch (_: InterruptedException) { break }
             }
         }, "render-monitor").apply { isDaemon = true; start() }
     }
@@ -106,6 +132,7 @@ object MacLiveWallpaper {
         monitorActive = false
         monitorThread?.interrupt()
         renderingEnabled = true  // program penceresi donuk kalmasın
+        frontmostPaused = false  // duraklatma sıfırlansın
         monitorThread = null
     }
 
@@ -309,9 +336,28 @@ object MacLiveWallpaper {
         /** occlusionState dispatch'i bekleniyorken true; tekrar dispatch'i önler. */
         @Volatile var occlusionPending = false
 
+        /** Pencere başına tek occlusionState callback'i — her turda yeniden oluşturulmaz. */
+        val occlusionCb: DispatchWorkFn = object : DispatchWorkFn {
+            override fun invoke(ctx: Pointer?) {
+                try {
+                    val w = synchronized(this@ScreenWin) { nativeWin }
+                    if (w != null) isOccluded = (msgL(w, sel("occlusionState")) and 2L) == 0L
+                } catch (_: Exception) {
+                } finally {
+                    occlusionPending = false
+                }
+            }
+        }
+
         val timer = Timer(1000 / fps.coerceIn(5, 60)) {
-            if (!renderingEnabled || isOccluded) return@Timer
+            if (!renderingEnabled || isOccluded || frontmostPaused) return@Timer
             layer.needRender()
+        }
+
+        /** Duraklatmada son kare ekranda kalsın diye dakikada bir kare çizer. */
+        val keepaliveTimer = Timer(60_000) {
+            if (!renderingEnabled || isOccluded) return@Timer
+            if (frontmostPaused) layer.needRender()
         }
 
         fun create() {
@@ -349,11 +395,15 @@ object MacLiveWallpaper {
                 }
             }, "nswin-cfg-$index").apply { isDaemon = true }.start()
 
+            activeCallbacks.add(occlusionCb)
             timer.start()
+            keepaliveTimer.start()
         }
 
         fun dispose() {
             timer.stop()
+            keepaliveTimer.stop()
+            activeCallbacks.remove(occlusionCb)
             synchronized(this) { nativeWin = null }  // monitor thread ile atomik
             frame.isVisible = false
             frame.dispose()

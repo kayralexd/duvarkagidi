@@ -60,6 +60,7 @@ fun main(args: Array<String>) {
     if ("--live-test" in args) { liveTest(args); return }
     if ("--live-window-test" in args) { liveWindowTest(); return }
     if ("--toggle-test" in args) { toggleTest(); return }
+    if ("--pause-test" in args) { pauseTest(); return }
     if ("--ui-screenshot" in args) { uiScreenshot(); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
@@ -78,6 +79,7 @@ private fun liveTest(args: Array<String>) {
     MacLiveWallpaper.enableBackCache = !noCache
     MacLiveWallpaper.perfInterval = 150  // ~5s'de bir perf logu (15s içinde 3 kayıt)
     MacLiveWallpaper.logFirstFrame = true
+    MacLiveWallpaper.pauseWhenActive = false  // testler duraklatmadan etkilenmesin
     println("[live-test] Başlıyor… önbellek=${!noCache}")
     val osMXBean = try {
         java.lang.management.ManagementFactory.getOperatingSystemMXBean()
@@ -154,6 +156,86 @@ private fun liveTest(args: Array<String>) {
                     kotlin.system.exitProcess(1)
                 }
                 println("[live-test] OK")
+                kotlin.system.exitProcess(0)
+            }
+            start()
+        }
+    }
+}
+
+/**
+ * --pause-test: Duraklatma özelliğini simüle eder.
+ * Faz1 (0-5s): ısınma. Faz2 (5-20s): frontmostPaused=true (başka uygulama).
+ * Faz3 (20-35s): frontmostPaused=false (Finder/biz). CPU ve kare loglanır.
+ */
+private fun pauseTest() {
+    MacLiveWallpaper.enableBackCache = true
+    MacLiveWallpaper.logFirstFrame = true
+    MacLiveWallpaper.pauseWhenActive = true
+    println("[pause-test] Başlıyor…")
+    val osMXBean = try {
+        java.lang.management.ManagementFactory.getOperatingSystemMXBean()
+            as? com.sun.management.OperatingSystemMXBean
+    } catch (_: Throwable) { null }
+    SwingUtilities.invokeLater {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        val state = SceneState()
+        DesktopSettings.applyTo(state)
+        state.sceneId = SceneId.ISTANBUL
+        MacLiveWallpaper.startMonitor()
+        val ok = MacLiveWallpaper.start(state, 30)
+        if (!ok) {
+            System.err.println("[pause-test] HATA: ${MacLiveWallpaper.lastError}")
+            kotlin.system.exitProcess(1)
+        }
+        var frames5s = 0; var cpu5sNs = 0L; var wall5sNs = 0L
+        var frames20s = 0; var cpu20sNs = 0L; var wall20sNs = 0L
+        // Faz2: 5s'de duraklatmayı başlat, CPU ölçümünü başlat
+        javax.swing.Timer(5_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                frames5s = MacLiveWallpaper.frameCount
+                cpu5sNs = osMXBean?.processCpuTime ?: 0L
+                wall5sNs = System.nanoTime()
+                MacLiveWallpaper.testSetFrontmostPaused(true)
+                println("[pause-test] Faz2: duraklatıldı (başka uygulama öndeymiş gibi) kare=$frames5s")
+            }
+            start()
+        }
+        // Faz3: 20s'de duraklatmayı kaldır
+        javax.swing.Timer(20_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                frames20s = MacLiveWallpaper.frameCount
+                cpu20sNs = osMXBean?.processCpuTime ?: 0L
+                wall20sNs = System.nanoTime()
+                MacLiveWallpaper.testSetFrontmostPaused(false)
+                val pausedF = frames20s - frames5s
+                val cpuMs = if (wall5sNs > 0L) (cpu20sNs - cpu5sNs) / 1_000_000.0 else -1.0
+                val wallMs = if (wall5sNs > 0L) (wall20sNs - wall5sNs) / 1_000_000.0 else -1.0
+                val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                println("[pause-test] Faz2 bitti (15s, başka uygulama): kare=$pausedF CPU=${pct.toInt()}%")
+                println("[pause-test] Faz3: devam ediyor (Finder/biz öndeymiş gibi)")
+            }
+            start()
+        }
+        // Bitir: 35s'de rapor yaz
+        javax.swing.Timer(35_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                val frames35s = MacLiveWallpaper.frameCount
+                val cpu35sNs = osMXBean?.processCpuTime ?: 0L
+                val wall35sNs = System.nanoTime()
+                val normalF = frames35s - frames20s
+                val cpuMs = if (wall20sNs > 0L) (cpu35sNs - cpu20sNs) / 1_000_000.0 else -1.0
+                val wallMs = if (wall20sNs > 0L) (wall35sNs - wall20sNs) / 1_000_000.0 else -1.0
+                val pct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                println("[pause-test] Faz3 bitti (15s, Finder/biz): kare=$normalF CPU=${pct.toInt()}%")
+                println("[pause-test] --- özet ---")
+                println("[pause-test] Duraklatma (başka uygulama): kare=${frames20s - frames5s}")
+                println("[pause-test] Normal (Finder/biz): kare=$normalF")
+                MacLiveWallpaper.stop(); MacLiveWallpaper.stopMonitor()
+                println("[pause-test] OK")
                 kotlin.system.exitProcess(0)
             }
             start()
@@ -362,6 +444,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
     private val dedicationBox = JCheckBox("İthaf yazısını göster")
     private val liveWallpaperBox = JCheckBox("Canlı arka plan")
+    private val pauseWhenActiveBox = JCheckBox("Çalışırken duraklat")
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) {
@@ -464,6 +547,7 @@ class DesktopApp(private val startHidden: Boolean) {
         row2.add(JLabel("Akıcılık:")); row2.add(fpsBox)
         if (isMac) {
             row2.add(liveWallpaperBox)
+            row2.add(pauseWhenActiveBox)
         } else {
             row2.add(wallpaperBox)
         }
@@ -523,6 +607,11 @@ class DesktopApp(private val startHidden: Boolean) {
         if (isMac) {
             liveWallpaperBox.isSelected = DesktopSettings.wallpaperSetting != DesktopSettings.WallpaperMode.KAPALI
             liveWallpaperBox.addActionListener { applyLiveWallpaper() }
+            pauseWhenActiveBox.isSelected = DesktopSettings.pauseWhenActive
+            pauseWhenActiveBox.addActionListener {
+                DesktopSettings.pauseWhenActive = pauseWhenActiveBox.isSelected
+                MacLiveWallpaper.pauseWhenActive = pauseWhenActiveBox.isSelected
+            }
         }
 
         frame.contentPane.layout = BorderLayout()
@@ -573,6 +662,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
     private fun startLiveWallpaper() {
+        MacLiveWallpaper.pauseWhenActive = DesktopSettings.pauseWhenActive
         MacLiveWallpaper.startMonitor()
         DesktopSettings.markLiveStarting(true)   // ObjC exception crash guard
         liveStatusLabel.text = "Başlatılıyor…"

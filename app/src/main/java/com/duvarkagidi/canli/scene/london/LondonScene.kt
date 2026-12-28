@@ -186,6 +186,7 @@ class LondonScene : CityScene() {
         skyline.addPath(land); skyline.addPath(buildings); skyline.addPath(parliament); skyline.addPath(bigBen)
         skyline.addPath(stPauls); skyline.addPath(stPaulsDome); skyline.addPath(gherkin); skyline.addPath(shard)
         skyline.addCircle(eyeX, eyeY, eyeR, Path.Direction.CW)
+        skyline.addCircle(eyeX, eyeY, eyeR * 0.93f, Path.Direction.CCW)
         mountainTopY = minOf(shardTipY, eyeY - eyeR, hz - hy(0.245f))
     }
 
