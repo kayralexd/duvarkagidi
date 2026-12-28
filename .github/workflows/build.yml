@@ -150,9 +150,29 @@ jobs:
           esac
           ls -la dist
 
+      - name: Mac normal açılış testi
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 3
+        run: |
+          desktop/build/install/desktop/bin/desktop > normal-test.log 2>&1 &
+          APP_PID=$!
+          sleep 10
+          screencapture -x mac-normal-test.png || true
+          if kill -0 $APP_PID 2>/dev/null; then
+            echo "[normal-test] Program çalışıyor (PID=$APP_PID)"
+            kill $APP_PID 2>/dev/null || true
+            wait $APP_PID 2>/dev/null || true
+          else
+            echo "[normal-test] Program beklenmedik biçimde kapandı"
+          fi
+          echo "[normal-test] Tamamlandı"
+          cat normal-test.log
+
       - name: Mac canlı arka plan testi
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
+        timeout-minutes: 3
         run: |
           set -o pipefail
           desktop/build/install/desktop/bin/desktop --live-test > live-test.log 2>&1 &
@@ -173,6 +193,8 @@ jobs:
           path: |
             live-test.log
             mac-live-test.png
+            mac-normal-test.png
+            normal-test.log
 
       - uses: actions/upload-artifact@v4
         with:

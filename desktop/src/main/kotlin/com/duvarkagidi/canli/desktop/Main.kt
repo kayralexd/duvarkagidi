@@ -1,6 +1,5 @@
 package com.duvarkagidi.canli.desktop
 
-import com.sun.jna.NativeLibrary
 import com.duvarkagidi.canli.data.City
 import com.duvarkagidi.canli.data.CityList
 import com.duvarkagidi.canli.data.OpenMeteo
@@ -58,17 +57,13 @@ fun main(args: Array<String>) {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         DesktopApp(background).start()
     }
-    // macOS: -XstartOnFirstThread → main() AppKit main thread'i;
-    // dispatch_async_f callback'lerinin işlenebilmesi için run loop çalışmalı.
-    if (isMac) macRunLoop()
+    // AWT macOS'ta AppKit run loop'unu kendisi yönetir; ek bir CFRunLoopRun gerekmez.
 }
 
 /**
  * --live-test: Canlı modu 10 sn çalıştırır; seviye ve kare sayısını yazar.
- * -XstartOnFirstThread ile main() AppKit main thread'i olduğu için:
- *   - invokeLater ile EDT'de start() çağrılır
- *   - Swing Timer 10s sonra sonuç yazdırır ve çıkar
- *   - Ana thread macRunLoop() ile event loop'u işler → dispatch_async_f çalışır
+ * AWT AppKit run loop'unu yönettiğinden main() burada bloke olmaz;
+ * JVM, EDT non-daemon thread sayesinde Timer'a kadar yaşar.
  */
 private fun liveTest() {
     println("[live-test] Başlıyor…")
@@ -99,13 +94,6 @@ private fun liveTest() {
             start()
         }
     }
-    // AppKit main thread run loop — dispatch_async_f callback'lerini işler
-    macRunLoop()
-}
-
-/** macOS AppKit main thread run loop. System.exit ile sonlandırılır. */
-private fun macRunLoop() {
-    NativeLibrary.getInstance("CoreFoundation").getFunction("CFRunLoopRun").invokeVoid(emptyArray())
 }
 
 /**
