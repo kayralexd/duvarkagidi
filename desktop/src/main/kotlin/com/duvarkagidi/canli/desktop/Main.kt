@@ -283,33 +283,41 @@ class DesktopApp(private val startHidden: Boolean) {
     /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
     private fun startLiveWallpaper() {
         DesktopSettings.markLiveStarting(true)   // ObjC exception crash guard
-        val ok = MacLiveWallpaper.start(state, DesktopSettings.fps)
-        if (!ok) {
-            DesktopSettings.markLiveStarting(false)
-            liveWallpaperBox.isSelected = false
-            DesktopSettings.liveWallpaperMode = false
-            liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
-            scheduleWallpaper()
-        } else {
-            liveStatusLabel.text = ""
-            wallpaperTask?.cancel(false); wallpaperTask = null
+        liveStatusLabel.text = "Başlatılıyor…"
+        Thread({
+            var ok = false
+            SwingUtilities.invokeAndWait { ok = MacLiveWallpaper.start(state, DesktopSettings.fps) }
+            SwingUtilities.invokeLater {
+                if (!ok) {
+                    DesktopSettings.markLiveStarting(false)
+                    liveWallpaperBox.isSelected = false
+                    DesktopSettings.liveWallpaperMode = false
+                    liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
+                    scheduleWallpaper()
+                } else {
+                    liveStatusLabel.text = ""
+                    wallpaperTask?.cancel(false); wallpaperTask = null
+                }
+            }
             // 5 saniye sorunsuz çalışırsa crash guard kaldır
-            Thread({
+            if (ok) {
                 Thread.sleep(5_000)
                 if (MacLiveWallpaper.isRunning) DesktopSettings.markLiveStarting(false)
-            }, "live-start-guard").apply { isDaemon = true }.start()
-        }
+            }
+        }, "live-start").apply { isDaemon = true }.start()
     }
 
     /** Canlı modu durdurur, JPEG modunu yeniden etkinleştirir. */
     private fun stopLiveWallpaper() {
         MacLiveWallpaper.stop()
+        DesktopSettings.markLiveStarting(false)
         liveStatusLabel.text = ""
         scheduleWallpaper()
     }
 
     private fun exit() {
         MacLiveWallpaper.stop()
+        DesktopSettings.markLiveStarting(false)
         tray?.let { SystemTray.getSystemTray().remove(it) }
         worker.shutdownNow()
         frame.dispose()

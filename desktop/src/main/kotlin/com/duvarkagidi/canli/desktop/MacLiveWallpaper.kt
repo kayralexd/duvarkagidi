@@ -115,12 +115,12 @@ object MacLiveWallpaper {
     private fun runOnMainThread(block: () -> Unit) {
         check(!SwingUtilities.isEventDispatchThread()) { "runOnMainThread EDT'den çağrılamaz" }
         val latch = CountDownLatch(1)
-        @Volatile var err: Throwable? = null
+        val err = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
 
         val cb = object : DispatchWorkFn {
             override fun invoke(ctx: Pointer?) {
                 try { block() }
-                catch (t: Throwable) { err = t }
+                catch (t: Throwable) { err.set(t) }
                 finally { activeCallbacks.remove(this); latch.countDown() }
             }
         }
@@ -131,7 +131,7 @@ object MacLiveWallpaper {
             activeCallbacks.remove(cb)
             throw RuntimeException("AppKit main thread 10s içinde yanıt vermedi — CFRunLoopRun çalışıyor mu?")
         }
-        err?.let { throw RuntimeException("AppKit main thread'de hata: ${it.message}", it) }
+        err.get()?.let { throw RuntimeException("AppKit main thread'de hata: ${it.message}", it) }
     }
 
     // ── NSWindow konfigürasyonu ──────────────────────────────────────────────
