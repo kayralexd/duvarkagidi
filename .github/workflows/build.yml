@@ -206,10 +206,10 @@ jobs:
       - name: Mac kapama testi (occlusionState)
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
-        timeout-minutes: 5
+        timeout-minutes: 6
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
-          # Ekranı 7 saniye kapatacak Swift uygulamasını derle
+          # Ekranı 5 saniye kapatan Swift uygulaması derle (ömür: 5s)
           cat > /tmp/cover.swift << 'SWIFT'
           import Cocoa
           class D: NSObject, NSApplicationDelegate {
@@ -221,27 +221,47 @@ jobs:
                   w.level = NSWindow.Level(rawValue: Int(CGWindowLevel.min) + 999)
                   w.ignoresMouseEvents = true
                   w.makeKeyAndOrderFront(nil)
-                  DispatchQueue.main.asyncAfter(deadline: .now() + 7) { NSApp.terminate(nil) }
+                  DispatchQueue.main.asyncAfter(deadline: .now() + 5) { NSApp.terminate(nil) }
               }
           }
           let d = D(); NSApp.delegate = d; NSApp.run()
           SWIFT
-          swiftc /tmp/cover.swift -o /tmp/cover 2>/tmp/cover-build.log || { cat /tmp/cover-build.log; echo "::warning::cover.swift derlenemedi, kapama testi atlanıyor"; exit 0; }
-          # Kapatıcı pencereyi önce aç (7 sn ömürlü)
-          /tmp/cover &
-          sleep 2
-          # Canlı mod testi: ilk 5s kapalı, sonraki 5s açık olmalı
-          "$APP_BIN" --live-test > occlude-test.log 2>&1 || true
+          swiftc /tmp/cover.swift -o /tmp/cover 2>/tmp/cover-build.log \
+            || { cat /tmp/cover-build.log; echo "::warning::cover.swift derlenemedi, kapama testi atlanıyor"; exit 0; }
+          # Canlı mod testi: 15s çalışır, Kare(5s)/Kare(10s)/Kare(15s) yazar
+          "$APP_BIN" --live-test > occlude-test.log 2>&1 &
+          APP_PID=$!
+          sleep 5                  # 1. bölüm (açık, 5s) bekle
+          /tmp/cover &             # 2. bölüm: kapayıcıyı aç (5s ömürlü)
+          wait $APP_PID || true
           cat occlude-test.log
-          FRAMES5=$(grep 'Kare(5s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
-          FRAMES10=$(grep 'Kare(10s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
-          PHASE2=$(( FRAMES10 - FRAMES5 ))
-          echo "[kapama-testi] İlk 5s: $FRAMES5 kare | İkinci 5s: $PHASE2 kare"
-          if [ "${FRAMES5:-0}" -gt 50 ]; then
-            echo "::warning::occlusionState çalışmıyor: ilk 5s'de $FRAMES5 kare (beklenen <50)"
+          # Kare sayılarını çıkar (cumülatif → delta)
+          P1=$(grep 'Kare(5s)='  occlude-test.log | grep -oE '[0-9]+$' || echo 0)
+          C10=$(grep 'Kare(10s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
+          C15=$(grep 'Kare(15s)=' occlude-test.log | grep -oE '[0-9]+$' || echo 0)
+          P2=$(( C10 - P1 ))
+          P3=$(( C15 - C10 ))
+          echo "[kapama-testi] Açık-1: $P1 | Kapalı: $P2 | Açık-2: $P3 kare"
+          # Kapalı bölüm P1'in %20'sinden az ve Açık-2 P1'in %80'inden fazlaysa OK
+          P2_MAX=$(( P1 * 20 / 100 ))
+          P3_MIN=$(( P1 * 80 / 100 ))
+          if [ "$P2" -le "$P2_MAX" ] && [ "$P3" -ge "$P3_MIN" ]; then
+            echo "[kapama-testi] OK: occlusionState çalışıyor (kapalı=$P2<=$P2_MAX, açık-2=$P3>=$P3_MIN)"
           else
-            echo "[kapama-testi] OK: ilk 5s $FRAMES5 kare (pencere kapalıyken az kare)"
+            echo "::error::kapama-testi HATA: kapalı=$P2 (max $P2_MAX), açık-2=$P3 (min $P3_MIN)"
           fi
+
+      - name: Mac önbelleksiz kare performansı (İstanbul karşılaştırması)
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" --live-test --no-cache > nocache-test.log 2>&1 || true
+          cat nocache-test.log
+          echo "--- karşılaştırma ---"
+          echo "Önbellekli  arka:"; grep '\[perf/' occlude-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
+          echo "Önbelleksiz arka:"; grep '\[perf/' nocache-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
 
       - uses: actions/upload-artifact@v4
         if: startsWith(matrix.label, 'macos')
@@ -251,6 +271,7 @@ jobs:
           path: |
             live-test.log
             occlude-test.log
+            nocache-test.log
             mac-live-test.png
             mac-normal-test.png
             mac-ikisi-acik.png

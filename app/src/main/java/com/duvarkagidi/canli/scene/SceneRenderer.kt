@@ -90,7 +90,8 @@ class SceneRenderer(private val state: SceneState) {
     private var bodyX = 0f
     private var bodyY = 0f
 
-    // Profiling (her 300 karede bir loglanır)
+    // Profiling (her perfInterval karede bir loglanır; varsayılan 300)
+    var perfInterval: Int = 300
     private var perfCount = 0
     private val perfNs = LongArray(5)  // [güncelleme, gökyüzü, arka, orta, efekt]
 
@@ -231,8 +232,8 @@ class SceneRenderer(private val state: SceneState) {
         if (state.showDedication) drawDedication(canvas, w, h)
         val p5 = System.nanoTime(); perfNs[4] += p5 - p4
 
-        if (++perfCount == 300) {
-            val n = 300_000L  // ns → µs
+        if (++perfCount >= perfInterval) {
+            val n = perfInterval * 1_000L  // ns → µs / kare
             println("[perf/${sceneId.name}] güncelleme=${perfNs[0]/n}µs gökyüzü=${perfNs[1]/n}µs arka=${perfNs[2]/n}µs ön=${perfNs[3]/n}µs efekt=${perfNs[4]/n}µs")
             perfCount = 0; perfNs.fill(0L)
         }

@@ -46,6 +46,10 @@ object MacLiveWallpaper {
     @Volatile private var monitorActive = false
     /** Dock yüksekliği — 2 sn'de bir güncellenir, her karede JNI çağrısı yapılmaz. */
     @Volatile var cachedNavBar: Int = 0; private set
+    /** false → DesktopBackCache oluşturulmaz (--no-cache karşılaştırma testi için). */
+    var enableBackCache = true
+    /** SceneRenderer.perfInterval; start() çağrısından önce ayarlanmalı. */
+    var perfInterval = 300
 
     fun startMonitor() {
         if (monitorActive) return
@@ -223,7 +227,7 @@ object MacLiveWallpaper {
         val title = "CanliManzara-LiveWallpaper-$index"
         val frame = JFrame(title)
         val layer = SkiaLayer()
-        val renderer = SceneRenderer(state)
+        val renderer = SceneRenderer(state).also { it.perfInterval = perfInterval }
         private var lastW = 0; private var lastH = 0
         /** applyNSWindowConfig tamamlanınca set edilir; monitor thread okur. */
         @Volatile var nativeWin: Pointer? = null
@@ -240,7 +244,7 @@ object MacLiveWallpaper {
             frame.focusableWindowState = false
             frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
 
-            renderer.backCache = DesktopBackCache()
+            renderer.backCache = if (enableBackCache) DesktopBackCache() else null
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
                 if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
                 state.navBarHeightPx = cachedNavBar  // monitor thread 2 sn'de bir günceller

@@ -53,7 +53,7 @@ import kotlin.math.roundToInt
 fun main(args: Array<String>) {
     // macOS: AWT başlamadan önce uygulama adını ayarla (Dock ve menü çubuğu)
     if (isMac) System.setProperty("apple.awt.application.name", "Canlı Manzara")
-    if ("--live-test" in args) { liveTest(); return }
+    if ("--live-test" in args) { liveTest(args); return }
     val background = "--background" in args
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
@@ -63,16 +63,21 @@ fun main(args: Array<String>) {
 }
 
 /**
- * --live-test: Canlı modu 10 sn çalıştırır; seviye ve kare sayısını yazar.
- * AWT AppKit run loop'unu yönettiğinden main() burada bloke olmaz;
- * JVM, EDT non-daemon thread sayesinde Timer'a kadar yaşar.
+ * --live-test [--no-cache]: Canlı modu 15 sn çalıştırır; kapama testi + perf log.
+ * --no-cache: DesktopBackCache devre dışı (önbellekli/önbelleksiz karşılaştırması için).
  */
-private fun liveTest() {
-    println("[live-test] Başlıyor…")
+private fun liveTest(args: Array<String>) {
+    val noCache = "--no-cache" in args
+    MacLiveWallpaper.enableBackCache = !noCache
+    MacLiveWallpaper.perfInterval = 150  // ~5s'de bir perf logu (15s içinde 3 kayıt)
+    println("[live-test] Başlıyor… önbellek=${!noCache}")
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
         DesktopSettings.applyTo(state)
+        state.sceneId = SceneId.ISTANBUL   // tutarlı perf verisi için sabit sahne
+        println("[live-test] sahne=${state.sceneId}")
+        MacLiveWallpaper.startMonitor()
         val ok = MacLiveWallpaper.start(state, 30)
         if (!ok) {
             System.err.println("[live-test] HATA: ${MacLiveWallpaper.lastError}")
@@ -86,19 +91,21 @@ private fun liveTest() {
         } catch (_: Exception) { -1 }
         val yPos = screenH - navBar - textSizePx * 1.2f
         println("[live-test] navBar=$navBar textSizePx=$textSizePx screenH=$screenH yPos=$yPos")
-        // 5. saniyede ara kare sayısı (kapama testi için referans noktası)
-        javax.swing.Timer(5_000, null).apply {
-            isRepeats = false
-            addActionListener { println("[live-test] Kare(5s)=${MacLiveWallpaper.frameCount}") }
-            start()
+        // Kapama testi için 3 ölçüm noktası: 5s açık / 5s kapalı / 5s açık
+        listOf(5_000 to "5s", 10_000 to "10s").forEach { (ms, label) ->
+            javax.swing.Timer(ms, null).apply {
+                isRepeats = false
+                addActionListener { println("[live-test] Kare($label)=${MacLiveWallpaper.frameCount}") }
+                start()
+            }
         }
-        // 10 saniye sonra sonuç yaz ve çık
-        javax.swing.Timer(10_000, null).apply {
+        // 15 saniye sonra sonuç yaz ve çık
+        javax.swing.Timer(15_000, null).apply {
             isRepeats = false
             addActionListener {
                 val level = MacLiveWallpaper.lastLevel
                 val frames = MacLiveWallpaper.frameCount
-                println("[live-test] Seviye=$level | Kare(10s)=$frames")
+                println("[live-test] Seviye=$level | Kare(15s)=$frames")
                 MacLiveWallpaper.stop()
                 if (level == Int.MIN_VALUE) {
                     System.err.println("[live-test] HATA: NSWindow seviyesi alınamadı")
