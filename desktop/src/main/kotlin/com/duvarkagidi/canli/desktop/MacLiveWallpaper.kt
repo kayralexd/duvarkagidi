@@ -79,13 +79,38 @@ object MacLiveWallpaper {
 
     fun stopMonitor() { monitorActive = false }
 
-    private fun isSessionActive(): Boolean = try {
-        val ws = msgP(cls("NSWorkspace"), sel("sharedWorkspace")) ?: return true
-        val selActive = sel("isSessionActive") ?: return true
-        // CI/VM ortamında NSWorkspace bu selektörü desteklemeyebilir; desteklemiyorsa aktif say
-        if (msgIP(ws, sel("respondsToSelector:"), selActive) == 0) return true
-        msgI(ws, selActive) != 0
-    } catch (_: Exception) { true }
+    @Volatile private var sessionCacheMs = 0L
+    @Volatile private var sessionCached = true
+
+    /** CGSession sözlüğünden bir CFBoolean anahtarı okur; sözlük geçici CFString'i CFRelease eder. */
+    private fun cgSessionBool(dict: Pointer, key: String): Boolean? {
+        val k = cfStrCreate.invokePointer(arrayOf(null, key, 0)) ?: return null
+        return try {
+            val v = cfDictGetValue.invokePointer(arrayOf(dict, k)) ?: return null
+            cfBoolGet.invokeInt(arrayOf(v)) != 0
+        } finally { cfRelease.invokeVoid(arrayOf(k)) }
+    }
+
+    /**
+     * Ekran kilitliyse veya başka kullanıcı konsoldaysa false döner.
+     * CGSessionCopyCurrentDictionary kullanır; null veya anahtar yoksa aktif say.
+     * Sonuç 900 ms önbelleğe alınır.
+     */
+    private fun isSessionActive(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - sessionCacheMs < 900L) return sessionCached
+        sessionCacheMs = now
+        val result = try {
+            val dict = cgSessionDict.invokePointer(emptyArray()) ?: return true
+            try {
+                val locked = cgSessionBool(dict, "CGSSessionScreenIsLocked") ?: false
+                val onConsole = cgSessionBool(dict, "kCGSSessionOnConsoleKey") ?: true
+                !locked && onConsole
+            } finally { cfRelease.invokeVoid(arrayOf(dict)) }
+        } catch (_: Exception) { true }
+        sessionCached = result
+        return result
+    }
 
     private fun isDisplayAsleep(): Boolean = try {
         val mainId = cgMainDisplayID.invokeInt(emptyArray())
@@ -107,14 +132,20 @@ object MacLiveWallpaper {
 
     private val sysLib by lazy { NativeLibrary.getInstance("System") }
     private val cgLib  by lazy { NativeLibrary.getInstance("CoreGraphics") }
+    private val cfLib  by lazy { NativeLibrary.getInstance("CoreFoundation") }
     private val objcLib by lazy { NativeLibrary.getInstance("objc") }
 
     // _dispatch_main_q: AppKit main thread'in GCD kuyruğu (struct; getGlobalVariableAddress = adres = kuyruk ptr)
     private val mainQueuePtr: Pointer by lazy { sysLib.getGlobalVariableAddress("_dispatch_main_q") }
     private val dispatchAsyncF by lazy { sysLib.getFunction("dispatch_async_f") }
-    private val cgLevelForKey    by lazy { cgLib.getFunction("CGWindowLevelForKey") }
-    private val cgMainDisplayID  by lazy { cgLib.getFunction("CGMainDisplayID") }
+    private val cgLevelForKey     by lazy { cgLib.getFunction("CGWindowLevelForKey") }
+    private val cgMainDisplayID   by lazy { cgLib.getFunction("CGMainDisplayID") }
     private val cgDisplayIsAsleep by lazy { cgLib.getFunction("CGDisplayIsAsleep") }
+    private val cgSessionDict     by lazy { cgLib.getFunction("CGSessionCopyCurrentDictionary") }
+    private val cfDictGetValue    by lazy { cfLib.getFunction("CFDictionaryGetValue") }
+    private val cfStrCreate       by lazy { cfLib.getFunction("CFStringCreateWithCString") }
+    private val cfBoolGet         by lazy { cfLib.getFunction("CFBooleanGetValue") }
+    private val cfRelease         by lazy { cfLib.getFunction("CFRelease") }
     private val objcSend         by lazy { objcLib.getFunction("objc_msgSend") }
     private val objcGetCls     by lazy { objcLib.getFunction("objc_getClass") }
     private val selReg         by lazy { objcLib.getFunction("sel_registerName") }
@@ -278,6 +309,7 @@ object MacLiveWallpaper {
 
         fun dispose() {
             timer.stop()
+            nativeWin = null  // monitor thread'in bayat pointer'a erişmesini engelle
             frame.isVisible = false
             frame.dispose()
         }
