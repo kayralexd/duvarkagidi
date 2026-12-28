@@ -41,9 +41,14 @@ object MacLiveWallpaper {
     val frameCount: Int get() = _frameCount.get()
     var lastError: String? = null; private set
 
+    /** true → --live-test modunda ilk kare çizilince stdout'a KARE1 yazar. */
+    var logFirstFrame = false
+
     /** Ekran uykuda veya kilitliyken false; timer bu bayrağı kontrol eder. */
     @Volatile var renderingEnabled = true; private set
     @Volatile private var monitorActive = false
+    @Volatile private var monitorGeneration = 0
+    private var monitorThread: Thread? = null
     /** Dock yüksekliği — 2 sn'de bir güncellenir, her karede JNI çağrısı yapılmaz. */
     @Volatile var cachedNavBar: Int = 0; private set
     /** false → DesktopBackCache oluşturulmaz (--no-cache karşılaştırma testi için). */
@@ -51,33 +56,56 @@ object MacLiveWallpaper {
     /** SceneRenderer.perfInterval; start() çağrısından önce ayarlanmalı. */
     var perfInterval = 300
 
+    /** Skiko render API'si (METAL, OPENGL, vb.); ilk ScreenWin'den okunur. */
+    val renderApi: String get() = screenWins.firstOrNull()?.layer?.renderApi?.toString() ?: "N/A"
+
     fun startMonitor() {
-        if (monitorActive) return
+        // Önceki thread varsa durdur (hızlı aç/kapat: yeni nesil = eski thread kendisi çıkar)
+        val prevThread = monitorThread
+        monitorActive = false
+        prevThread?.interrupt()
+        val myGen = ++monitorGeneration
         monitorActive = true
-        Thread({
+        monitorThread = Thread({
             var navBarTs = 0L
-            while (monitorActive) {
+            while (monitorActive && monitorGeneration == myGen) {
                 renderingEnabled = isSessionActive() && !isDisplayAsleep()
-                // Her ekranın NSWindow görünürlüğünü güncelle
+                // occlusionState'i AppKit main thread'inde oku (async dispatch, EDT kilitlemez)
                 for (sw in synchronized(screenWins) { screenWins.toList() }) {
-                    val win = sw.nativeWin ?: continue
-                    sw.isOccluded = try {
-                        // NSWindowOcclusionStateVisible = 1 << 1 = 2; sıfırsa tam kapalı
-                        (msgL(win, sel("occlusionState")) and 2L) == 0L
-                    } catch (_: Exception) { false }
+                    if (sw.occlusionPending) continue
+                    val win = synchronized(sw) { sw.nativeWin } ?: continue
+                    sw.occlusionPending = true
+                    val cb = object : DispatchWorkFn {
+                        override fun invoke(ctx: Pointer?) {
+                            try {
+                                val w = synchronized(sw) { sw.nativeWin }
+                                if (w != null) sw.isOccluded = (msgL(w, sel("occlusionState")) and 2L) == 0L
+                            } catch (_: Exception) {
+                            } finally {
+                                sw.occlusionPending = false
+                                activeCallbacks.remove(this)
+                            }
+                        }
+                    }
+                    activeCallbacks.add(cb)
+                    dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, cb))
                 }
-                // wallpaperNavBar() system call pahalı; 2 sn'de bir yenile
                 val now = System.currentTimeMillis()
                 if (now - navBarTs >= 2000L) {
                     cachedNavBar = DesktopSettings.wallpaperNavBar()
                     navBarTs = now
                 }
-                Thread.sleep(100)
+                try { Thread.sleep(100) } catch (_: InterruptedException) { break }
             }
-        }, "render-monitor").apply { isDaemon = true }.start()
+        }, "render-monitor").apply { isDaemon = true; start() }
     }
 
-    fun stopMonitor() { monitorActive = false }
+    fun stopMonitor() {
+        monitorActive = false
+        monitorThread?.interrupt()
+        renderingEnabled = true  // program penceresi donuk kalmasın
+        monitorThread = null
+    }
 
     @Volatile private var sessionCacheMs = 0L
     @Volatile private var sessionCached = true
@@ -189,6 +217,10 @@ object MacLiveWallpaper {
     }
 
     fun stop() {
+        // nativeWin'leri synchronized blok içinde sıfırla; monitör thread erişimini önler
+        synchronized(screenWins) {
+            screenWins.forEach { sw -> synchronized(sw) { sw.nativeWin = null } }
+        }
         val copy = synchronized(screenWins) { screenWins.toList().also { screenWins.clear() } }
         val doDispose = { copy.forEach { it.dispose() }; isRunning = false }
         if (SwingUtilities.isEventDispatchThread()) doDispose()
@@ -268,10 +300,12 @@ object MacLiveWallpaper {
         val layer = SkiaLayer()
         val renderer = SceneRenderer(state).also { it.perfInterval = perfInterval }
         private var lastW = 0; private var lastH = 0
-        /** applyNSWindowConfig tamamlanınca set edilir; monitor thread okur. */
+        /** applyNSWindowConfig tamamlanınca set edilir; monitor thread synchronized blok içinde okur. */
         @Volatile var nativeWin: Pointer? = null
         /** monitor thread tarafından güncellenir; true = tamamen örtülü → çizme. */
         @Volatile var isOccluded = false
+        /** occlusionState dispatch'i bekleniyorken true; tekrar dispatch'i önler. */
+        @Volatile var occlusionPending = false
 
         val timer = Timer(1000 / fps.coerceIn(5, 60)) {
             if (!renderingEnabled || isOccluded) return@Timer
@@ -288,7 +322,8 @@ object MacLiveWallpaper {
                 if (w != lastW || h != lastH) { lastW = w; lastH = h; renderer.setSize(w, h) }
                 state.navBarHeightPx = cachedNavBar  // monitor thread 2 sn'de bir günceller
                 renderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
-                _frameCount.incrementAndGet()
+                val fc = _frameCount.incrementAndGet()
+                if (fc == 1 && logFirstFrame) println("[live-test] KARE1")
             }
             layer.preferredSize = Dimension(bounds.width, bounds.height)
             frame.contentPane.add(layer)
@@ -301,7 +336,7 @@ object MacLiveWallpaper {
                 try {
                     val ref = AtomicReference<Pointer?>(null)
                     runOnMainThread { ref.set(applyNSWindowConfig(title)) }
-                    nativeWin = ref.get()
+                    synchronized(this) { nativeWin = ref.get() }
                 } catch (e: Exception) {
                     lastError = "NSWindow config başarısız (ekran $index): ${e.message}"
                     println("[MacLiveWallpaper] HATA: ${e.message}")
@@ -313,7 +348,7 @@ object MacLiveWallpaper {
 
         fun dispose() {
             timer.stop()
-            nativeWin = null  // monitor thread'in bayat pointer'a erişmesini engelle
+            synchronized(this) { nativeWin = null }  // monitor thread ile atomik
             frame.isVisible = false
             frame.dispose()
         }
