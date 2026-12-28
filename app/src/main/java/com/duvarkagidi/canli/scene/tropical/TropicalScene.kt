@@ -622,7 +622,7 @@ class TropicalScene : Scenery() {
         drawPalm(c, 2); drawPalm(c, 3)
         c.fog(2)
         val fc = c.frontCache
-        if (fc != null && c.blend.fog < 0.01f) {
+        if (fc != null && !portrait && c.blend.fog < 0.01f) {
             val key = "${c.cacheKey}:${(c.blend.overcast * 50).toInt()}:${(c.pal.daylight * 100).toInt()}"
             fc.draw(c, width.toInt(), height.toInt(), key) {
                 drawPierFoot(c)
@@ -630,14 +630,16 @@ class TropicalScene : Scenery() {
                 drawLoungeArea(c)
                 drawSmallThings(c)
             }
+            drawPalm(c, 1); drawPalm(c, 0); drawHammock(c)
+            if (currentEvent == EVENT_CRAB) drawCrab(c)
         } else {
             drawPierFoot(c)
             for (i in 0 until bungCount) drawBungalow(c, bungX[i], bungY[i], bungW[i])
+            drawPalm(c, 1); drawPalm(c, 0); drawHammock(c)
             drawLoungeArea(c)
             drawSmallThings(c)
+            if (currentEvent == EVENT_CRAB) drawCrab(c)
         }
-        drawPalm(c, 1); drawPalm(c, 0); drawHammock(c)
-        if (currentEvent == EVENT_CRAB) drawCrab(c)
     }
 
     /** İskelenin kumdaki ucu suyun üstünde değil kumun üstünde görünsün. */
