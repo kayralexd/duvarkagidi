@@ -613,24 +613,30 @@ class TropicalScene : Scenery() {
     }
 
     override fun drawFront(c: SceneContext) {
-        val canvas = c.canvas; val md = minDim
+        val md = minDim
         val sand = lerpColor(col(c, SAND), c.pal.skyHorizon, warm(c) * 0.22f)
         f(c, beach, sand)
         f(c, wetSand, withAlpha(col(c, SAND_WET), 0.55f))
         s(c, dunes, withAlpha(col(c, SAND_WET), 0.40f), md * 0.0026f)
         drawWash(c)
-        drawPierFoot(c)
+        drawPalm(c, 2); drawPalm(c, 3)
         c.fog(2)
-
-        // Bungalovların arkasındaki yeşillik ve palmiyeler
-        drawPalm(c, 2)
-        for (i in 0 until bungCount) {
-            if (i == bungCount - 1) drawPalm(c, 3)
-            drawBungalow(c, bungX[i], bungY[i], bungW[i])
+        val fc = c.frontCache
+        if (fc != null && c.blend.fog < 0.01f) {
+            val key = "${c.cacheKey}:${(c.blend.overcast * 50).toInt()}:${(c.pal.daylight * 100).toInt()}"
+            fc.draw(c, width.toInt(), height.toInt(), key) {
+                drawPierFoot(c)
+                for (i in 0 until bungCount) drawBungalow(c, bungX[i], bungY[i], bungW[i])
+                drawLoungeArea(c)
+                drawSmallThings(c)
+            }
+        } else {
+            drawPierFoot(c)
+            for (i in 0 until bungCount) drawBungalow(c, bungX[i], bungY[i], bungW[i])
+            drawLoungeArea(c)
+            drawSmallThings(c)
         }
         drawPalm(c, 1); drawPalm(c, 0); drawHammock(c)
-        drawLoungeArea(c)
-        drawSmallThings(c)
         if (currentEvent == EVENT_CRAB) drawCrab(c)
     }
 

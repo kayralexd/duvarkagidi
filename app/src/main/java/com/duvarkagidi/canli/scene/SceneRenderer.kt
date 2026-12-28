@@ -48,6 +48,7 @@ class SceneRenderer(private val state: SceneState) {
         fun invalidate()
     }
     var backCache: BackCache? = null
+    var frontCache: BackCache? = null
 
     private val astro = SunCalc()
     private val pal = SkyPalette()
@@ -204,15 +205,16 @@ class SceneRenderer(private val state: SceneState) {
         val p2 = System.nanoTime(); perfNs[1] += p2 - p1
 
         // Arka plan: sis sıfırken statik sahneler önbellekten çizilir
+        val cacheKey = "${pal.skyTop}:${pal.light}:${pal.skyHorizon}:" +
+                       "${(ctx.nightLit * 200).toInt()}:${(ctx.frost * 100).toInt()}:" +
+                       "${(snowCover * 100).toInt()}"
+        ctx.cacheKey = cacheKey
         val bc = backCache
         if (bc != null && blend.fog < 0.01f && (sc.hasStaticBack || sc.splitBack)) {
-            val key = "${pal.skyTop}:${pal.light}:${pal.skyHorizon}:" +
-                      "${(ctx.nightLit * 200).toInt()}:${(ctx.frost * 100).toInt()}:" +
-                      "${(snowCover * 100).toInt()}"
             if (sc.hasStaticBack) {
-                bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBack(ctx) }
+                bc.draw(ctx, w.toInt(), h.toInt(), cacheKey) { sc.drawBack(ctx) }
             } else {
-                bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBackStatic1(ctx) }
+                bc.draw(ctx, w.toInt(), h.toInt(), cacheKey) { sc.drawBackStatic1(ctx) }
                 sc.drawBackMoving1(ctx)
             }
         } else {
@@ -223,6 +225,7 @@ class SceneRenderer(private val state: SceneState) {
         if (sc.hasWater) drawWater(canvas, sunAlt, moonAlt, skyVis)
         sc.drawOnWater(ctx)
         fogLayer.draw(canvas, 1, blend.fog, fogColor, uptimeMs)
+        ctx.frontCache = frontCache
         sc.drawFront(ctx)
         val p4 = System.nanoTime(); perfNs[3] += p4 - p3
 

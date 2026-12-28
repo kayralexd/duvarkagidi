@@ -377,6 +377,7 @@ object MacLiveWallpaper {
             frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
 
             renderer.backCache = if (enableBackCache) DesktopBackCache() else null
+            renderer.frontCache = if (enableBackCache) DesktopBackCache() else null
             layer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
                 if (w != lastW || h != lastH) {
                     lastW = w; lastH = h; renderer.setSize(w, h)

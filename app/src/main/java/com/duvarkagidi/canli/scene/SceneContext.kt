@@ -32,6 +32,11 @@ class SceneContext(val pal: SkyPalette, val blend: WeatherBlend) {
         strokeJoin = Paint.Join.ROUND
     }
 
+    /** Renderer'ın frontCache referansı; TropicalScene gibi sahneler bunu kullanabilir. */
+    var frontCache: SceneRenderer.BackCache? = null
+    /** Renderer'ın backCache anahtarı; frontCache anahtarını türetmek için kullanılır. */
+    var cacheKey: String = ""
+
     /** Renderer'ın sis katmanını çizen fonksiyonu (katman 0, 1, 2). */
     var fogDrawer: ((Int) -> Unit)? = null
     fun fog(layer: Int) { fogDrawer?.invoke(layer) }
