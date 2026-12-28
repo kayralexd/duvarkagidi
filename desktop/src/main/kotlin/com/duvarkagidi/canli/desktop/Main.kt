@@ -144,7 +144,7 @@ class DesktopApp(private val startHidden: Boolean) {
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
     private val autostartBox = JCheckBox("Bilgisayar açılınca başlat")
     private val dedicationBox = JCheckBox("İthaf yazısını göster")
-    private val liveWallpaperBox = JCheckBox("Canlı arka plan (deneysel)")
+    private val wallpaperCombo = JComboBox(arrayOf("Kapalı", "Hareketsiz", "Canlı"))
     private val liveStatusLabel = JLabel("")
     private val controls = JPanel()
     private val frameTimer = Timer(33) {
@@ -174,9 +174,9 @@ class DesktopApp(private val startHidden: Boolean) {
         if (isMac) {
             if (DesktopSettings.liveStarting) {
                 // Önceki başlatma ObjC exception ile çöktü
-                DesktopSettings.liveWallpaperMode = false
+                DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
                 DesktopSettings.markLiveStarting(false)
-                liveWallpaperBox.isSelected = false
+                wallpaperCombo.selectedIndex = 0
                 liveStatusLabel.text = "<html><font color=red>Önceki oturumda canlı mod çöktü — devre dışı bırakıldı</font></html>"
             } else if (DesktopSettings.liveWallpaperMode) {
                 startLiveWallpaper()
@@ -218,17 +218,18 @@ class DesktopApp(private val startHidden: Boolean) {
         row1.add(JButton("Havayı yenile").apply { addActionListener { worker.execute { refreshWeather(force = true) } } })
         val row2 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
         row2.add(JLabel("Akıcılık:")); row2.add(fpsBox)
-        row2.add(wallpaperBox); row2.add(intervalBox)
+        if (isMac) {
+            row2.add(JLabel("Arka plan:")); row2.add(wallpaperCombo)
+        } else {
+            row2.add(wallpaperBox)
+        }
+        row2.add(intervalBox)
         row2.add(JButton("Arka planı şimdi güncelle").apply { addActionListener { worker.execute { updateWallpaper(showError = true) } } })
+        if (isMac) row2.add(liveStatusLabel)
         val row3 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
         row3.add(autostartBox)
         row3.add(JButton("Tam ekran (F11)").apply { addActionListener { toggleFullscreen() } })
         row3.add(dedicationBox)
-        if (isMac) {
-            val rowLive = JPanel(FlowLayout(FlowLayout.LEFT, 8, 2))
-            rowLive.add(liveWallpaperBox); rowLive.add(liveStatusLabel)
-            controls.add(rowLive)
-        }
         controls.add(row1); controls.add(row2); controls.add(row3)
         controls.add(JPanel(FlowLayout(FlowLayout.LEFT, 8, 0)).apply {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
@@ -247,7 +248,8 @@ class DesktopApp(private val startHidden: Boolean) {
         }
         wallpaperBox.isSelected = DesktopSettings.wallpaperMode
         wallpaperBox.addActionListener {
-            DesktopSettings.wallpaperMode = wallpaperBox.isSelected
+            DesktopSettings.wallpaperSetting = if (wallpaperBox.isSelected)
+                DesktopSettings.WallpaperMode.HAREKETSIZ else DesktopSettings.WallpaperMode.KAPALI
             scheduleWallpaper()
         }
         intervalBox.selectedIndex = when (DesktopSettings.wallpaperMinutes) { 1 -> 0; 15 -> 2; 30 -> 3; else -> 1 }
@@ -269,8 +271,8 @@ class DesktopApp(private val startHidden: Boolean) {
             DesktopSettings.applyTo(state)
         }
         if (isMac) {
-            liveWallpaperBox.isSelected = DesktopSettings.liveWallpaperMode
-            liveWallpaperBox.addActionListener { toggleLiveWallpaper() }
+            wallpaperCombo.selectedIndex = DesktopSettings.wallpaperSetting.ordinal
+            wallpaperCombo.addActionListener { applyWallpaperSetting() }
         }
 
         frame.contentPane.layout = BorderLayout()
@@ -301,10 +303,15 @@ class DesktopApp(private val startHidden: Boolean) {
         }
     }
 
-    /** Checkbox action listener — kullanıcı değiştirdiğinde çağrılır. */
-    private fun toggleLiveWallpaper() {
-        DesktopSettings.liveWallpaperMode = liveWallpaperBox.isSelected
-        if (liveWallpaperBox.isSelected) startLiveWallpaper() else stopLiveWallpaper()
+    /** Combo seçimi değiştiğinde çağrılır — Kapalı/Hareketsiz/Canlı. */
+    private fun applyWallpaperSetting() {
+        val mode = DesktopSettings.WallpaperMode.entries[wallpaperCombo.selectedIndex]
+        DesktopSettings.wallpaperSetting = mode
+        when (mode) {
+            DesktopSettings.WallpaperMode.CANLI -> startLiveWallpaper()
+            DesktopSettings.WallpaperMode.HAREKETSIZ -> { stopLiveWallpaper(); scheduleWallpaper() }
+            DesktopSettings.WallpaperMode.KAPALI -> stopLiveWallpaper()
+        }
     }
 
     /** Ayarlara bakılmaksızın canlı modu başlatır; hata varsa JPEG moduna döner. */
@@ -317,8 +324,8 @@ class DesktopApp(private val startHidden: Boolean) {
             SwingUtilities.invokeLater {
                 if (!ok) {
                     DesktopSettings.markLiveStarting(false)
-                    liveWallpaperBox.isSelected = false
-                    DesktopSettings.liveWallpaperMode = false
+                    DesktopSettings.wallpaperSetting = DesktopSettings.WallpaperMode.KAPALI
+                    wallpaperCombo.selectedIndex = 0
                     liveStatusLabel.text = "<html><font color=red>${MacLiveWallpaper.lastError ?: "Hata"}</font></html>"
                     scheduleWallpaper()
                 } else {

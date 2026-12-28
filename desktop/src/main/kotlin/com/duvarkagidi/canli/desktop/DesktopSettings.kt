@@ -31,20 +31,33 @@ object DesktopSettings {
     var fps: Int
         get() = p.getInt("fps", 30)
         set(v) = p.putInt("fps", v)
-    /** Masaüstü arka planını düzenli olarak güncelle */
-    var wallpaperMode: Boolean
-        get() = p.getBoolean("wallpaper_mode", false)
-        set(v) = p.putBoolean("wallpaper_mode", v)
+    /** Masaüstü arka planı modu. Eski wallpaper_mode / live_wallpaper_mode çiftinin yerine geçer. */
+    enum class WallpaperMode { KAPALI, HAREKETSIZ, CANLI }
+    var wallpaperSetting: WallpaperMode
+        get() {
+            val saved = p.getInt("wallpaper_setting", -1)
+            if (saved >= 0) return WallpaperMode.entries.getOrElse(saved) { WallpaperMode.KAPALI }
+            // Eski ayarlardan geçiş
+            return when {
+                p.getBoolean("live_wallpaper_mode", false) -> WallpaperMode.CANLI
+                p.getBoolean("wallpaper_mode", false) -> WallpaperMode.HAREKETSIZ
+                else -> WallpaperMode.KAPALI
+            }
+        }
+        set(v) {
+            p.putInt("wallpaper_setting", v.ordinal)
+            p.putBoolean("wallpaper_mode", v == WallpaperMode.HAREKETSIZ)
+            p.putBoolean("live_wallpaper_mode", v == WallpaperMode.CANLI)
+        }
+    // Geriye dönük uyumluluk — eski kod yolları için computed property
+    val wallpaperMode: Boolean get() = wallpaperSetting == WallpaperMode.HAREKETSIZ
+    val liveWallpaperMode: Boolean get() = wallpaperSetting == WallpaperMode.CANLI
     var wallpaperMinutes: Int
         get() = p.getInt("wallpaper_minutes", 5)
         set(v) = p.putInt("wallpaper_minutes", v)
     var showDedication: Boolean
         get() = p.getBoolean("show_dedication", true)
         set(v) = p.putBoolean("show_dedication", v)
-    /** Canlı arka plan modu (macOS deneysel); varsayılan kapalı */
-    var liveWallpaperMode: Boolean
-        get() = p.getBoolean("live_wallpaper_mode", false)
-        set(v) = p.putBoolean("live_wallpaper_mode", v)
 
     /** Crash guard: canlı mod başlarken true yazılır, 5s sorunsuz çalışınca silinir. */
     val liveStarting: Boolean get() = p.getBoolean("live_starting", false)
