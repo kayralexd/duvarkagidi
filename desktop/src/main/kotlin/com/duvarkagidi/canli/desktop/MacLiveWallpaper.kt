@@ -69,7 +69,9 @@ object MacLiveWallpaper {
         monitorThread = Thread({
             var navBarTs = 0L
             while (monitorActive && monitorGeneration == myGen) {
-                renderingEnabled = isSessionActive() && !isDisplayAsleep()
+                val active = isSessionActive() && !isDisplayAsleep()
+                // stopMonitor sonrası eski thread renderingEnabled'ı false yapmasın
+                if (monitorGeneration == myGen) renderingEnabled = active
                 // occlusionState'i AppKit main thread'inde oku (async dispatch, EDT kilitlemez)
                 for (sw in synchronized(screenWins) { screenWins.toList() }) {
                     if (sw.occlusionPending) continue
@@ -313,6 +315,10 @@ object MacLiveWallpaper {
         }
 
         fun create() {
+            val skyBg = java.awt.Color(8, 15, 32)   // ilk kareye kadar gri görünmesin
+            frame.background = skyBg
+            frame.contentPane.background = skyBg
+            layer.background = skyBg
             frame.isUndecorated = true
             frame.focusableWindowState = false
             frame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE

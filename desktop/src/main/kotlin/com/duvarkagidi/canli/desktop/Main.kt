@@ -58,6 +58,7 @@ fun main(args: Array<String>) {
     // macOS: AWT başlamadan önce uygulama adını ayarla (Dock ve menü çubuğu)
     if (isMac) System.setProperty("apple.awt.application.name", "Canlı Manzara")
     if ("--live-test" in args) { liveTest(args); return }
+    if ("--live-window-test" in args) { liveWindowTest(); return }
     if ("--toggle-test" in args) { toggleTest(); return }
     if ("--ui-screenshot" in args) { uiScreenshot(); return }
     val background = "--background" in args
@@ -81,7 +82,7 @@ private fun liveTest(args: Array<String>) {
     val osMXBean = try {
         java.lang.management.ManagementFactory.getOperatingSystemMXBean()
             as? com.sun.management.OperatingSystemMXBean
-    } catch (_: Exception) { null }
+    } catch (_: Throwable) { null }
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
@@ -138,7 +139,8 @@ private fun liveTest(args: Array<String>) {
                     val wallMs = (wallEndNs - wallStartNs) / 1_000_000.0
                     val cpuPct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
                     val cpuPerFrame = if (measuredFrames > 0) cpuMs / measuredFrames else -1.0
-                    println("[live-test] CPU=${cpuPct.toInt()}% kare=$measuredFrames CPU/kare=${"%.2f".format(cpuPerFrame)}ms renderApi=$renderApi")
+                    val arch = System.getProperty("os.arch") ?: "?"
+                    println("[live-test] CPU=${cpuPct.toInt()}% kare=$measuredFrames CPU/kare=${"%.2f".format(cpuPerFrame)}ms renderApi=$renderApi arch=$arch")
                 } else {
                     println("[live-test] CPU=N/A kare=$measuredFrames renderApi=$renderApi")
                 }
@@ -188,6 +190,91 @@ private fun toggleTest() {
             javax.swing.Timer(300, null).apply { isRepeats = false; addActionListener { step() }; start() }
         }
         step()
+    }
+}
+
+/**
+ * --live-window-test: Canlı arka plan + açık program penceresiyle 15s CPU ölçümü.
+ */
+private fun liveWindowTest() {
+    println("[live-window-test] Başlıyor…")
+    val osMXBean = try {
+        java.lang.management.ManagementFactory.getOperatingSystemMXBean()
+            as? com.sun.management.OperatingSystemMXBean
+    } catch (_: Throwable) { null }
+    MacLiveWallpaper.enableBackCache = true
+    SwingUtilities.invokeLater {
+        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
+        val liveState = SceneState()
+        DesktopSettings.applyTo(liveState)
+        liveState.sceneId = SceneId.ISTANBUL
+        // Program penceresi
+        val winState = SceneState()
+        DesktopSettings.applyTo(winState)
+        winState.sceneId = SceneId.ISTANBUL
+        val winRenderer = SceneRenderer(winState)
+        val winLayer = SkiaLayer()
+        var lastW = 0; var lastH = 0
+        val skyBg = java.awt.Color(8, 15, 32)
+        winLayer.background = skyBg
+        winLayer.renderDelegate = SkikoRenderDelegate { canvas, w, h, nanoTime ->
+            if (w != lastW || h != lastH) { lastW = w; lastH = h; winRenderer.setSize(w, h) }
+            winRenderer.draw(android.graphics.Canvas(canvas), nanoTime / 1_000_000L)
+        }
+        winLayer.preferredSize = Dimension(800, 450)
+        val winFrame = JFrame("live-window-test")
+        winFrame.background = skyBg
+        winFrame.contentPane.background = skyBg
+        winFrame.defaultCloseOperation = JFrame.DO_NOTHING_ON_CLOSE
+        winFrame.contentPane.add(winLayer)
+        winFrame.pack()
+        winFrame.isVisible = true
+        val winTimer = Timer(33) { winLayer.needRender() }
+        winTimer.start()
+        // Canlı arka plan
+        MacLiveWallpaper.startMonitor()
+        val ok = MacLiveWallpaper.start(liveState, 30)
+        if (!ok) {
+            System.err.println("[live-window-test] HATA: ${MacLiveWallpaper.lastError}")
+            kotlin.system.exitProcess(1)
+        }
+        val arch = System.getProperty("os.arch") ?: "?"
+        println("[live-window-test] sahne=${liveState.sceneId} renderApi=${MacLiveWallpaper.renderApi} arch=$arch")
+        var cpuStartNs = 0L
+        var wallStartNs = 0L
+        var framesAt5s = 0
+        javax.swing.Timer(5_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                framesAt5s = MacLiveWallpaper.frameCount
+                println("[live-window-test] Kare(5s)=$framesAt5s")
+                cpuStartNs = osMXBean?.processCpuTime ?: 0L
+                wallStartNs = System.nanoTime()
+            }
+            start()
+        }
+        javax.swing.Timer(15_000, null).apply {
+            isRepeats = false
+            addActionListener {
+                val cpuEndNs = osMXBean?.processCpuTime ?: 0L
+                val wallEndNs = System.nanoTime()
+                val measuredFrames = MacLiveWallpaper.frameCount - framesAt5s
+                if (osMXBean != null && wallStartNs > 0L) {
+                    val cpuMs = (cpuEndNs - cpuStartNs) / 1_000_000.0
+                    val wallMs = (wallEndNs - wallStartNs) / 1_000_000.0
+                    val cpuPct = if (wallMs > 0) cpuMs / wallMs * 100.0 else -1.0
+                    val cpuPerFrame = if (measuredFrames > 0) cpuMs / measuredFrames else -1.0
+                    println("[live-window-test] CPU=${cpuPct.toInt()}% kare=$measuredFrames CPU/kare=${"%.2f".format(cpuPerFrame)}ms")
+                } else {
+                    println("[live-window-test] CPU=N/A kare=$measuredFrames")
+                }
+                winTimer.stop(); winFrame.dispose()
+                MacLiveWallpaper.stop(); MacLiveWallpaper.stopMonitor()
+                println("[live-window-test] OK")
+                kotlin.system.exitProcess(0)
+            }
+            start()
+        }
     }
 }
 
@@ -266,6 +353,10 @@ class DesktopApp(private val startHidden: Boolean) {
         DesktopSettings.applyTo(state)
         DesktopSettings.applyTo(liveState)
         renderer.backCache = DesktopBackCache()
+        val skyBg = java.awt.Color(8, 15, 32)
+        layer.background = skyBg
+        frame.background = skyBg
+        frame.contentPane.background = skyBg
         layer.renderDelegate = SkikoRenderDelegate { canvas, width, height, nanoTime ->
             if (width != lastW || height != lastH) {
                 lastW = width; lastH = height

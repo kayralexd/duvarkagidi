@@ -112,7 +112,7 @@ jobs:
             --input desktop/build/install/desktop/lib --main-jar desktop.jar
             --main-class com.duvarkagidi.canli.desktop.MainKt
             --java-options "-Dfile.encoding=UTF-8"
-            --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.localedata,jdk.accessibility
+            --add-modules java.se,jdk.crypto.ec,jdk.unsupported,jdk.localedata,jdk.accessibility,jdk.management
             --jlink-options "--strip-debug --no-header-files --no-man-pages")
           mkdir -p dist out
           case "${{ matrix.label }}" in
@@ -159,8 +159,8 @@ jobs:
         timeout-minutes: 2
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
-          "$APP_BIN" --toggle-test > toggle-test.log 2>&1
-          EXIT_CODE=$?
+          EXIT_CODE=0
+          "$APP_BIN" --toggle-test > toggle-test.log 2>&1 || EXIT_CODE=$?
           cat toggle-test.log
           if [ "$EXIT_CODE" != "0" ]; then
             echo "::error::toggle-test başarısız (exit $EXIT_CODE)"
@@ -322,6 +322,19 @@ jobs:
           echo "Önbellekli  arka:"; grep '\[perf/' occlude-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
           echo "Önbelleksiz arka:"; grep '\[perf/' nocache-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
 
+      - name: Mac canlı arka plan + pencere CPU testi
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 2
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          EXIT_CODE=0
+          "$APP_BIN" --live-window-test > live-window-test.log 2>&1 || EXIT_CODE=$?
+          cat live-window-test.log
+          if [ "$EXIT_CODE" != "0" ]; then
+            echo "::warning::live-window-test başarısız (exit $EXIT_CODE)"
+          fi
+
       - name: Ayarlar ve önizleme ekran görüntüsü
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
@@ -341,6 +354,7 @@ jobs:
             occlude-test.log
             nocache-test.log
             toggle-test.log
+            live-window-test.log
             mac-live-test.png
             mac-normal-test.png
             mac-ikisi-acik.png
