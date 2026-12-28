@@ -87,7 +87,10 @@ private fun liveTest(args: Array<String>) {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
         DesktopSettings.applyTo(state)
-        state.sceneId = SceneId.ISTANBUL   // tutarlı perf verisi için sabit sahne
+        val sceneArg = args.indexOf("--scene").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        state.sceneId = sceneArg?.let { name ->
+            SceneId.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
+        } ?: SceneId.ISTANBUL
         println("[live-test] sahne=${state.sceneId}")
         MacLiveWallpaper.startMonitor()
         val ok = MacLiveWallpaper.start(state, 30)

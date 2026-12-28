@@ -145,7 +145,10 @@ class SceneRenderer(private val state: SceneState) {
         t = (uptimeMs % 3_600_000L) / 1000f
         nowMs = uptimeMs
 
-        blend.update(state.weather, state.windKmh, dt)
+        // Tropik Ada'da kar yağmaz: kar yerine yağmur, soğuk tonu ve kırağı yok
+        val tropical = sceneId == SceneId.TROPICAL
+        val weather = if (tropical && state.weather == Weather.SNOW) Weather.RAIN else state.weather
+        blend.update(weather, state.windKmh, dt)
         val timeMs = state.currentTimeMs()
         if (abs(timeMs - astroMs) >= 1000L || astroLat != state.latitude || astroLon != state.longitude) {
             astro.update(timeMs, state.latitude, state.longitude)
@@ -155,7 +158,8 @@ class SceneRenderer(private val state: SceneState) {
         val moonAlt = Math.toDegrees(astro.moonAltitude).toFloat()
         val overcast = blend.overcast
         val moonLight = clamp01(moonAlt / 10f) * astro.moonFraction.toFloat() * (1f - overcast)
-        pal.compute(sunAlt, state.temperatureC, moonLight, overcast, blend.fog)
+        val tempC = if (tropical) state.temperatureC.coerceAtLeast(26f) else state.temperatureC
+        pal.compute(sunAlt, tempC, moonLight, overcast, blend.fog)
         updateShaders(uptimeMs)
 
         // Animasyonları ilerlet

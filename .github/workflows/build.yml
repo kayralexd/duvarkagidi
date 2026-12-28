@@ -322,6 +322,20 @@ jobs:
           echo "Önbellekli  arka:"; grep '\[perf/' occlude-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
           echo "Önbelleksiz arka:"; grep '\[perf/' nocache-test.log | grep -oE 'arka=[0-9]+µs' || echo "(henüz log yok)"
 
+      - name: Mac sahne CPU karşılaştırması (ISTANBUL vs TROPICAL)
+        if: startsWith(matrix.label, 'macos')
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
+          "$APP_BIN" --live-test --scene ISTANBUL > cpu-istanbul.log 2>&1 || true
+          "$APP_BIN" --live-test --scene TROPICAL > cpu-tropical.log 2>&1 || true
+          echo "--- CPU/kare karşılaştırması ---"
+          IST=$(grep 'CPU/kare=' cpu-istanbul.log | grep -oE 'CPU/kare=[0-9.]+ms' | tail -1 || echo "CPU/kare=?ms")
+          TRP=$(grep 'CPU/kare=' cpu-tropical.log | grep -oE 'CPU/kare=[0-9.]+ms' | tail -1 || echo "CPU/kare=?ms")
+          echo "ISTANBUL  $IST"
+          echo "TROPICAL  $TRP"
+
       - name: Mac canlı arka plan + pencere CPU testi
         if: startsWith(matrix.label, 'macos')
         continue-on-error: true
@@ -354,6 +368,8 @@ jobs:
             occlude-test.log
             nocache-test.log
             toggle-test.log
+            cpu-istanbul.log
+            cpu-tropical.log
             live-window-test.log
             mac-live-test.png
             mac-normal-test.png
