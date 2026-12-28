@@ -36,6 +36,14 @@ abstract class Scenery {
      */
     open val hasStaticBack: Boolean = false
 
+    /**
+     * true → drawBack() çağrılmaz; SceneRenderer drawBackStatic1'i önbelleğe alır,
+     * ardından her karede drawBackMoving1'i üstüne çizer.
+     */
+    open val splitBack: Boolean = false
+    open fun drawBackStatic1(c: SceneContext) {}
+    open fun drawBackMoving1(c: SceneContext) {}
+
     /** Su rengi çarpanı (ör. Boğaz için daha mavi-yeşil) */
     open val waterTint: Int = 0xFFFFFFFF.toInt()
 
@@ -62,8 +70,9 @@ abstract class Scenery {
     /** Hareketli öğeleri ilerlet (vapur, martılar...). */
     open fun update(c: SceneContext) {}
 
-    /** Suyun arkasında kalanlar: dağlar, karşı kıyı, köprü. */
-    abstract fun drawBack(c: SceneContext)
+    /** Suyun arkasında kalanlar: dağlar, karşı kıyı, köprü.
+     *  splitBack=true sahneler bu metodu override etmez; default drawBackStatic1+Moving1 çağırır. */
+    open fun drawBack(c: SceneContext) { drawBackStatic1(c); drawBackMoving1(c) }
 
     /** Sudaki yansımalar. Ayna çevirmesini sahne kendisi yapar (kendi su çizgisine göre). */
     abstract fun drawReflection(c: SceneContext)

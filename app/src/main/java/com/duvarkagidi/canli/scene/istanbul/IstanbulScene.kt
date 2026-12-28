@@ -239,13 +239,13 @@ class IstanbulScene : CityScene() {
 
     // ---------------- Çizim ----------------
 
-    override fun drawBack(c: SceneContext) {
+    override val splitBack = true
+
+    override fun drawBackStatic1(c: SceneContext) {
         val canvas = c.canvas
         val pal = c.pal
         val fill = c.fill
         val lit = c.nightLit
-        gulls.draw(c, minDim)
-
         fill.color = pal.shade(EURO_LAND, 0.36f)
         canvas.drawPath(euroLand, fill)
         fill.color = pal.shade(TREE_FAR, 0.34f)
@@ -253,7 +253,6 @@ class IstanbulScene : CityScene() {
         fill.color = pal.shade(EURO_BLD, 0.34f)
         canvas.drawPath(euroBuildings, fill)
         windows.draw(c, withAlpha(pal.shade(WINDOW_DARK, 0.34f), 0f), alpha = 0.9f)
-
         // Camiler ve Galata gece ışıklandırılır
         fill.color = lerpColor(pal.shade(SOPHIA, 0.28f), FLOOD, lit * 0.55f)
         canvas.drawPath(sophiaStone, fill)
@@ -277,6 +276,10 @@ class IstanbulScene : CityScene() {
         fill.color = lerpColor(pal.shade(WINDOW_DARK, 0.26f), WINDOW_LIT, lit * 0.8f)
         canvas.drawPath(galataWindows, fill)
         c.fog(0)
+    }
+
+    override fun drawBackMoving1(c: SceneContext) {
+        gulls.draw(c, minDim)
     }
 
     override fun updateCity(c: SceneContext) {

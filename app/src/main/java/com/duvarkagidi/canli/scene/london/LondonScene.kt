@@ -275,13 +275,13 @@ class LondonScene : CityScene() {
 
     // ---------------- Çizim ----------------
 
-    override fun drawBack(c: SceneContext) {
+    override val splitBack = true
+
+    override fun drawBackStatic1(c: SceneContext) {
         val canvas = c.canvas
         val pal = c.pal
         val fill = c.fill
         val lit = c.nightLit
-        gulls.draw(c, minDim)
-
         fill.color = pal.shade(SHARD, 0.36f); canvas.drawPath(shard, fill)
         fill.color = pal.shade(SHARD_LIGHT, 0.36f); canvas.drawPath(shardFacet, fill)
         if (lit > 0.02f) {
@@ -300,13 +300,16 @@ class LondonScene : CityScene() {
             canvas.drawPath(stPaulsDome, fill)
         }
         windows.draw(c, withAlpha(pal.shade(WINDOW_DARK, 0.3f), 0.2f))
-
-        drawEye(c)
-
+        // Parliament ve Big Ben gövdesi; saat kadranı+akrep drawBackMoving1'de üstüne çizilir
         fill.color = lerpColor(pal.shade(GOTHIC, 0.26f), FLOOD, lit * 0.6f); canvas.drawPath(parliament, fill)
         fill.color = lerpColor(pal.shade(GOTHIC, 0.24f), FLOOD, lit * 0.6f); canvas.drawPath(bigBen, fill)
-        drawClock(c)
         c.fog(0)
+    }
+
+    override fun drawBackMoving1(c: SceneContext) {
+        gulls.draw(c, minDim)
+        drawEye(c)
+        drawClock(c)
     }
 
     private fun drawEye(c: SceneContext) {

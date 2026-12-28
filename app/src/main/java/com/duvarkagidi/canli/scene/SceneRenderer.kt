@@ -198,11 +198,16 @@ class SceneRenderer(private val state: SceneState) {
 
         // Arka plan: sis sıfırken statik sahneler önbellekten çizilir
         val bc = backCache
-        if (bc != null && sc.hasStaticBack && blend.fog < 0.01f) {
+        if (bc != null && blend.fog < 0.01f && (sc.hasStaticBack || sc.splitBack)) {
             val key = "${pal.skyTop}:${pal.light}:${pal.skyHorizon}:" +
                       "${(ctx.nightLit * 200).toInt()}:${(ctx.frost * 100).toInt()}:" +
                       "${(snowCover * 100).toInt()}"
-            bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBack(ctx) }
+            if (sc.hasStaticBack) {
+                bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBack(ctx) }
+            } else {
+                bc.draw(ctx, w.toInt(), h.toInt(), key) { sc.drawBackStatic1(ctx) }
+                sc.drawBackMoving1(ctx)
+            }
         } else {
             sc.drawBack(ctx)
         }
