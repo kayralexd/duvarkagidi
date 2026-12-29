@@ -8,7 +8,7 @@ enum class SceneId(val label: String) {
     LONDON("Londra"),
     PARIS("Paris"),
     CAPPADOCIA("Kapadokya"),
-    TROPICAL("Tropikal");
+    TROPICAL("Tropik Ada");
 
     companion object {
         fun fromOrdinal(i: Int): SceneId = entries.getOrElse(i) { NATURE }
