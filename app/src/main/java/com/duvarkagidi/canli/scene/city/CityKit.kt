@@ -6,6 +6,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import com.duvarkagidi.canli.scene.Glow
 import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.clamp01
@@ -109,6 +110,12 @@ class WindowLights(private val buckets: Int = 6) {
 /** Ön planda sahil yolu: zemin, korkuluk ve akşam yanan sokak lambaları. */
 class Promenade {
     private val ground = Path()
+    private val joints = Path()
+    private val curb = Path()
+    private val slabs = Path()
+    private val pool = Glow(0xFFFFD58A.toInt())
+    private var poolY = 0f
+    private var poolR = 0f
     private val rail = Path()
     private val poles = Path()
     private val heads = Path()
@@ -124,6 +131,31 @@ class Promenade {
         top = quayTop
         ground.reset(); rail.reset(); poles.reset(); heads.reset()
         ground.addRect(0f, quayTop, w, h, Path.Direction.CW)
+        // Taş döşeme: ufka doğru sıklaşan yatay derzler, kaçış noktasına giden dikey derzler
+        joints.reset(); curb.reset(); slabs.reset()
+        val curbH = md * 0.012f
+        curb.addRect(0f, quayTop, w, quayTop + curbH, Path.Direction.CW)
+        val gy = quayTop + curbH; val gh = h - gy; val vx = w * 0.5f; val vy = sc.horizonY - md * 0.15f
+        val rows = 5; val seam = (md * 0.0016f).coerceAtLeast(1f)
+        val rnd = Random(12L); var rowTop = gy
+        for (r in 1..rows) {
+            val q = r / rows.toFloat(); val rowBot = gy + gh * q * (0.45f + 0.55f * q)
+            joints.addRect(0f, rowBot - seam / 2, w, rowBot + seam / 2, Path.Direction.CW)
+            val step = md * 0.085f; var k = -40 + (r % 2) * 0.5f
+            while (k < 40f) {
+                val at = vx + k * step
+                val x0 = vx + (at - vx) * (rowTop - vy) / (gy - vy); val x1 = vx + (at - vx) * (rowBot - vy) / (gy - vy)
+                if (maxOf(x0, x1) > -md * 0.1f && minOf(x0, x1) < w + md * 0.1f) {
+                    joints.moveTo(x0, rowTop); joints.lineTo(x0 + seam, rowTop); joints.lineTo(x1 + seam, rowBot); joints.lineTo(x1, rowBot); joints.close()
+                    if (rnd.nextFloat() < 0.24f) {
+                        val b0 = vx + (at + step - vx) * (rowTop - vy) / (gy - vy); val b1 = vx + (at + step - vx) * (rowBot - vy) / (gy - vy)
+                        slabs.moveTo(x0, rowTop); slabs.lineTo(b0, rowTop); slabs.lineTo(b1, rowBot); slabs.lineTo(x1, rowBot); slabs.close()
+                    }
+                }
+                k += 1f
+            }
+            rowTop = rowBot
+        }
         // Korkuluk: üst ve orta bar, aralıklı dikmeler
         val railTop = quayTop - md * 0.035f
         val bar = (md * 0.004f).coerceAtLeast(2f)
@@ -148,6 +180,7 @@ class Promenade {
             lampY[i] = ly - md * 0.011f
         }
         glowR = md * 0.09f
+        poolY = quayTop + (h - quayTop) * 0.34f; poolR = md * 0.17f
         glow.shader = RadialGradient(0f, 0f, 1f,
             intArrayOf(withAlpha(LAMP, 0.55f), withAlpha(LAMP, 0.22f), withAlpha(LAMP, 0.06f), withAlpha(LAMP, 0f)),
             floatArrayOf(0f, 0.25f, 0.6f, 1f), Shader.TileMode.CLAMP)
@@ -157,6 +190,14 @@ class Promenade {
         val canvas = c.canvas
         c.fill.color = c.pal.shade(groundBase, 0f)
         canvas.drawPath(ground, c.fill)
+        c.fill.color = withAlpha(c.pal.shade(0xFFFFFFFF.toInt(), 0f), 0.07f); canvas.drawPath(slabs, c.fill)
+        c.fill.color = withAlpha(CityDetail.SHADE, 0.22f); canvas.drawPath(joints, c.fill)
+        c.fill.color = withAlpha(c.pal.shade(0xFFFFFFFF.toInt(), 0f), 0.26f); canvas.drawPath(curb, c.fill)
+        // Lambaların taşa düşen ışığı
+        if (c.nightLit > 0.01f) for (i in 0 until lampCount) {
+            canvas.save(); canvas.translate(lampX[i], poolY); canvas.scale(1f, 0.30f)
+            pool.draw(c, 0f, 0f, poolR, c.nightLit * 0.75f); canvas.restore()
+        }
         if (c.frost > 0f) {
             c.fill.color = withAlpha(c.frostColor, c.frost * 0.3f)
             canvas.drawPath(ground, c.fill)
@@ -311,6 +352,7 @@ class TreeRow {
     private val cypress = Path()
     private val round = Path()
     private val trunk = Path()
+    private val crown = LeafCrown()
     private var count = 0
     private val tx = FloatArray(MAX)
     private val tb = FloatArray(MAX)
@@ -335,6 +377,10 @@ class TreeRow {
         for (i in 0 until count) {
             if (layer[i] != layerId) continue
             val cyp = isCypress[i]
+            if (!cyp) {
+                c.beginSway(tx[i], tb[i], th[i], tx[i] * 0.013f + i * 0.7f, c.sway * 0.7f, c.lean)
+                crown.draw(c, haze); canvas.restore(); continue
+            }
             c.beginSway(tx[i], tb[i], th[i], tx[i] * 0.013f + i * 0.7f, c.sway * (if (cyp) 0.6f else 1f), c.lean)
             c.fill.color = c.pal.shade(TRUNK, haze)
             canvas.drawPath(trunk, c.fill)

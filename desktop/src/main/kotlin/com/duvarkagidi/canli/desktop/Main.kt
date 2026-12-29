@@ -473,7 +473,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     private val cityLabel = JLabel()
     private val weatherLabel = JLabel()
-    private val sceneBox = JComboBox(SceneId.entries.map { it.label }.toTypedArray())
+    private val sceneBox = JComboBox(SceneId.selectable.map { it.label }.toTypedArray())
     private val fpsBox = JComboBox(arrayOf("Akıcı (30 kare/sn)", "Dengeli (20 kare/sn)", "Pil dostu (12 kare/sn)"))
     private val wallpaperBox = JCheckBox("Masaüstü arka planı olarak kullan")
     private val intervalBox = JComboBox(arrayOf("her 1 dakikada", "her 5 dakikada", "her 15 dakikada", "her 30 dakikada"))
@@ -604,9 +604,9 @@ class DesktopApp(private val startHidden: Boolean) {
             add(JLabel("<html><small>Hava verisi: Open-Meteo.com · Pencereye çift tıkla ya da F11: tam ekran, Esc: çık</small></html>"))
         })
 
-        sceneBox.selectedIndex = DesktopSettings.scene.ordinal
+        sceneBox.selectedIndex = SceneId.selectable.indexOf(DesktopSettings.scene).coerceAtLeast(0)
         sceneBox.addActionListener {
-            DesktopSettings.scene = SceneId.fromOrdinal(sceneBox.selectedIndex)
+            DesktopSettings.scene = SceneId.selectable[sceneBox.selectedIndex.coerceAtLeast(0)]
             DesktopSettings.applyTo(liveState)
             if (!previewActive) DesktopSettings.applyTo(state)
             if (DesktopSettings.wallpaperMode) worker.execute { updateWallpaper(false) }
@@ -923,8 +923,8 @@ class DesktopApp(private val startHidden: Boolean) {
         val hourLabel = JLabel("%02d:00".format(cal.get(Calendar.HOUR_OF_DAY)))
         val weatherCombo = JComboBox(Weather.entries.map { it.label }.toTypedArray())
         weatherCombo.selectedIndex = state.weather.ordinal
-        val sceneCombo = JComboBox(SceneId.entries.map { it.label }.toTypedArray())
-        sceneCombo.selectedIndex = state.sceneId.ordinal
+        val sceneCombo = JComboBox(SceneId.selectable.map { it.label }.toTypedArray())
+        sceneCombo.selectedIndex = SceneId.selectable.indexOf(state.sceneId).coerceAtLeast(0)
 
         fun applyPreview() {
             val h = hourSlider.value
@@ -933,7 +933,7 @@ class DesktopApp(private val startHidden: Boolean) {
             c.set(Calendar.HOUR_OF_DAY, h); c.set(Calendar.MINUTE, 0); c.set(Calendar.SECOND, 0); c.set(Calendar.MILLISECOND, 0)
             state.timeOverrideMs = c.timeInMillis
             state.weather = Weather.fromOrdinal(weatherCombo.selectedIndex)
-            state.sceneId = SceneId.fromOrdinal(sceneCombo.selectedIndex)
+            state.sceneId = SceneId.selectable[sceneCombo.selectedIndex.coerceAtLeast(0)]
         }
 
         fun revert() {

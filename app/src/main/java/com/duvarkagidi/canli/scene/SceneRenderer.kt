@@ -15,6 +15,7 @@ import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import com.duvarkagidi.canli.scene.effects.CloudLayer
 import com.duvarkagidi.canli.scene.effects.FogLayer
 import com.duvarkagidi.canli.scene.effects.Precipitation
+import com.duvarkagidi.canli.scene.effects.LensCleaner
 import com.duvarkagidi.canli.scene.effects.SkyEvents
 import com.duvarkagidi.canli.scene.cappadocia.CappadociaScene
 import com.duvarkagidi.canli.scene.istanbul.IstanbulScene
@@ -57,6 +58,7 @@ class SceneRenderer(private val state: SceneState) {
     private val fogLayer = FogLayer()
     private val precip = Precipitation()
     private val events = SkyEvents()
+    private val lensCleaner = LensCleaner()
     private val ctx = SceneContext(pal, blend)
 
     private var sceneId = state.sceneId
@@ -190,7 +192,8 @@ class SceneRenderer(private val state: SceneState) {
 
         val w = sc.width
         val h = sc.height
-        val skyVis = 1f - overcast * 0.92f
+        // Kapalı havada güneş solar ama kaybolmaz
+        val skyVis = clamp01(1f - (overcast - 0.12f) * 1.25f)
         val p1 = System.nanoTime(); perfNs[0] += p1 - p0
 
         // Gökyüzü
@@ -201,6 +204,7 @@ class SceneRenderer(private val state: SceneState) {
         if (sunAlt > -4f) drawSun(canvas, sunAlt, skyVis)
         clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = true)
         clouds.draw(canvas, pal, blend.cloudCover, overcast, farLayer = false)
+        if (sunAlt > -2f && blend.cloudCover > 0.3f) drawSunThrough(canvas, sunAlt)
         events.drawSkyFlash(canvas, sc)
         val p2 = System.nanoTime(); perfNs[1] += p2 - p1
 
@@ -239,6 +243,10 @@ class SceneRenderer(private val state: SceneState) {
         canvas.drawRect(0f, h * 0.80f, w, h, scrimBottom)
 
         if (state.showDedication) drawDedication(canvas, w, h)
+
+        // Sürpriz: nadiren biri çıkıp kamerayı siler
+        lensCleaner.update(dt, w, h)
+        lensCleaner.draw(canvas, ctx)
         val p5 = System.nanoTime(); perfNs[4] += p5 - p4
 
         if (++perfCount >= perfInterval) {
@@ -319,6 +327,18 @@ class SceneRenderer(private val state: SceneState) {
         fill.color = withAlpha(c, 0.14f * vis); canvas.drawCircle(bodyX, bodyY, r * 2.3f, fill)
         fill.color = withAlpha(c, 0.28f * vis); canvas.drawCircle(bodyX, bodyY, r * 1.45f, fill)
         fill.color = withAlpha(c, vis); canvas.drawCircle(bodyX, bodyY, r, fill)
+    }
+
+    /** Bulutların içinden süzülen güneş: önündeki bulut parlaklaşır. */
+    private fun drawSunThrough(canvas: Canvas, sunAlt: Float) {
+        placeBody(astro.sunAzimuth, sunAlt)
+        val r = sc.minDim * 0.045f
+        val k = clamp01((sunAlt + 2f) / 4f) * (1f - blend.storm * 0.8f) * (1f - blend.rain * 0.4f)
+        val c = lerpColor(pal.sunColor, 0xFFFFFFFF.toInt(), 0.35f)
+        fill.color = withAlpha(c, 0.05f * k); canvas.drawCircle(bodyX, bodyY, r * 4.2f, fill)
+        fill.color = withAlpha(c, 0.07f * k); canvas.drawCircle(bodyX, bodyY, r * 2.7f, fill)
+        fill.color = withAlpha(c, 0.10f * k); canvas.drawCircle(bodyX, bodyY, r * 1.6f, fill)
+        fill.color = withAlpha(c, 0.20f * k); canvas.drawCircle(bodyX, bodyY, r, fill)
     }
 
     private fun drawMoon(canvas: Canvas, moonAlt: Float, skyVis: Float) {

@@ -43,6 +43,7 @@ class SkyPalette {
         val lit = lerpColor(night, MOONLIGHT, clamp01(moonLight) * (1f - daylight) * 0.5f)
         light = coolTint(lit, coldness)
         sunColor = sample(SUN, sunAltDeg)
+        starAlpha = clamp01((-sunAltDeg - 5f) / 9f)
 
         if (overcast > 0.001f) {
             // Kapalı hava: gökyüzü griye döner ve kararır, ışık yumuşar
@@ -60,7 +61,6 @@ class SkyPalette {
             starAlpha *= 1f - fog * 0.8f
         }
 
-        starAlpha = clamp01((-sunAltDeg - 5f) / 9f)
     }
 
     /** Taban rengi ışıkla aydınlat, sonra uzaklık puslanmasıyla gökyüzüne karıştır. */

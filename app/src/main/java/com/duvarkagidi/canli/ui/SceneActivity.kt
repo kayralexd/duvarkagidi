@@ -49,7 +49,7 @@ class SceneActivity : Activity() {
             setPadding(pad, 0, pad, pad)
         })
         var row: LinearLayout? = null
-        SceneId.entries.forEachIndexed { i, id ->
+        SceneId.selectable.forEachIndexed { i, id ->
             if (i % columns == 0) {
                 row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
                 grid.addView(row)
@@ -80,7 +80,7 @@ class SceneActivity : Activity() {
             })
         }
         // Tek kalan kart yarım genişlikte kalsın
-        if (SceneId.entries.size % columns != 0) {
+        if (SceneId.selectable.size % columns != 0) {
             row!!.addView(android.view.View(this), LinearLayout.LayoutParams(0, 1, 1f))
         }
         val scrollRoot = ScrollView(this).apply {

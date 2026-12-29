@@ -206,25 +206,13 @@ class BosphorusBridge {
             hangerLines++
         }
 
-        // Halat ışıkları: ana açıklıkta ve yan halatlarda
+        // Halat ışıkları yalnızca ana açıklıkta (yan halatlar çizilmediği için ışıkları boşlukta kalırdı)
         lightCount = 0
         val mainN = if (hangerCount > 30) 36 else 26
         for (k in 0 until mainN) {
             val u = (k + 0.5f) / mainN
             val m = 1 - u
             addLight(leftX + (rightX - leftX) * u, m * m * topY + 2 * m * u * ctrlY + u * u * topY, u)
-        }
-        for (side in 0..1) {
-            val tx = if (side == 0) leftX else rightX
-            val ax = if (side == 0) axL else axR
-            val ay = if (side == 0) ayL else ayR
-            val cxs = (tx + ax) / 2
-            val cys = (topY + ay) / 2 + md * 0.004f
-            for (k in 1..6) {
-                val u = k / 7f
-                val m = 1 - u
-                addLight(m * m * tx + 2 * m * u * cxs + u * u * ax, m * m * topY + 2 * m * u * cys + u * u * ay, 0f)
-            }
         }
     }
 
@@ -345,9 +333,6 @@ class BosphorusBridge {
         c.fill.color = col
         canvas.drawPath(towers, c.fill)
         canvas.drawPath(deckBody, c.fill)
-        c.stroke.color = col
-        c.stroke.strokeWidth = cableW.coerceAtLeast(1.5f)
-        canvas.drawPath(mainCable, c.stroke)
         canvas.restore()
     }
 

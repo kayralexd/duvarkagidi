@@ -1,6 +1,9 @@
 package com.duvarkagidi.canli.scene.city
 
+import android.graphics.LinearGradient
+import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Shader
 import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.Scenery
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
@@ -19,6 +22,10 @@ abstract class CityScene : Scenery() {
     protected val gulls = Gulls()
     protected val trees = TreeRow()
 
+    private val streaks = Path()
+    private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glowPaint = Paint()
+
     protected abstract val boat: Boat
     protected abstract val seed: Long
     protected abstract val skylineColor: Int
@@ -35,6 +42,15 @@ abstract class CityScene : Scenery() {
         skyline.reset(); windows.reset(); trees.reset()
         val rnd = Random(seed)
         buildCity(rnd)
+        // Gece: suya düşen ışık şeritleri ve şehrin ufuktaki sıcak ışıması
+        streaks.reset()
+        val sea = waterBottom - horizonY
+        for (i in 0 until 34) {
+            val x = width * ((i * 0.61803f + 0.11f) % 1f); val bw = minDim * (0.0025f + rnd.nextFloat() * 0.0045f)
+            streaks.addRect(x, horizonY, x + bw, horizonY + sea * (0.16f + rnd.nextFloat() * 0.42f), Path.Direction.CW)
+        }
+        streakPaint.shader = LinearGradient(0f, horizonY, 0f, horizonY + sea * 0.6f, withAlpha(WindowLights.WARM, 0.42f), withAlpha(WindowLights.WARM, 0f), Shader.TileMode.CLAMP)
+        glowPaint.shader = LinearGradient(0f, horizonY - minDim * 0.26f, 0f, horizonY, withAlpha(CITY_GLOW, 0f), withAlpha(CITY_GLOW, 0.40f), Shader.TileMode.CLAMP)
         promenade.build(this, waterBottom - height * 0.008f, lampFractions, minDim * 0.2f)
         gulls.build(this, rnd)
     }
@@ -61,8 +77,16 @@ abstract class CityScene : Scenery() {
         c.fill.color = withAlpha(col, 0.45f)
         canvas.drawPath(skyline, c.fill)
         canvas.restore()
+        if (c.nightLit > 0.02f) { streakPaint.alpha = (c.nightLit * 255).toInt(); canvas.drawPath(streaks, streakPaint) }
         drawExtraReflection(c)
         boat.drawReflection(c, 0.15f)
+    }
+
+    /** Gece şehrin üstündeki sıcak ışıma; silüetten önce çizilir. */
+    protected fun drawCityGlow(c: SceneContext) {
+        if (c.nightLit < 0.02f) return
+        glowPaint.alpha = (c.nightLit * 255).toInt()
+        c.canvas.drawRect(0f, horizonY - minDim * 0.26f, width, horizonY, glowPaint)
     }
 
     protected open fun drawExtraReflection(c: SceneContext) {}
@@ -75,5 +99,6 @@ abstract class CityScene : Scenery() {
 
     companion object {
         const val FRONT_TREES = 9
+        private val CITY_GLOW = 0xFFE09A5A.toInt()
     }
 }

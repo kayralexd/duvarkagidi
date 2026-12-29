@@ -11,6 +11,13 @@ enum class SceneId(val label: String) {
     TROPICAL("Tropik Ada");
 
     companion object {
-        fun fromOrdinal(i: Int): SceneId = entries.getOrElse(i) { NATURE }
+        /** Kullanıcının seçebildikleri. Kapadokya gizli; kayıtlı sıra numaraları bozulmasın diye enum'dan silinmedi. */
+        val selectable: List<SceneId> = entries.filter { it != CAPPADOCIA }
+
+        /** Gizlenmiş bir sahne kayıtlıysa İstanbul'a geçer. */
+        fun fromOrdinal(i: Int): SceneId {
+            val id = entries.getOrElse(i) { NATURE }
+            return if (id in selectable) id else ISTANBUL
+        }
     }
 }
