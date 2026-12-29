@@ -15,6 +15,10 @@ import com.duvarkagidi.canli.scene.city.CityShapes
 import com.duvarkagidi.canli.scene.city.Grove
 import com.duvarkagidi.canli.scene.city.HouseRow
 import com.duvarkagidi.canli.scene.city.WindowLights
+import com.duvarkagidi.canli.scene.effects.BigGull
+import com.duvarkagidi.canli.scene.effects.Dolphin
+import com.duvarkagidi.canli.scene.effects.Fireworks
+import com.duvarkagidi.canli.scene.effects.Surprise
 import java.util.Random
 import kotlin.math.abs
 import kotlin.math.cos
@@ -29,6 +33,8 @@ import kotlin.math.sin
 class IstanbulScene : CityScene() {
     override val waterTint: Int = Color.rgb(196, 224, 234)
     override val seed = 1453L
+    override val surprise = Surprise(floatArrayOf(9f, 7f, 18f, Fireworks.DURATION), intArrayOf(Surprise.DAY, Surprise.DAY, Surprise.DAY, Surprise.NIGHT), 1453L)
+    private val dolphinA = Dolphin(); private val thief = BigGull()
     override val skylineColor = EURO_LAND
     override val groundColor = QUAY
     override val metalColor = METAL
@@ -407,6 +413,7 @@ class IstanbulScene : CityScene() {
     }
 
     override fun drawBackMoving1(c: SceneContext) {
+        if (surprise.id == FLOCK) drawFlock(c) else if (surprise.id == FIREWORKS) drawFireworks(c, 0.22f, 0.78f)
         gulls.draw(c, minDim)
     }
 
@@ -450,6 +457,28 @@ class IstanbulScene : CityScene() {
         if (!shipBehind && ship.y < kizBase) ship.draw(c)
         drawKizKulesi(c)
         if (!shipBehind && ship.y >= kizBase) ship.draw(c)
+        if (surprise.id == DOLPHINS) drawDolphins(c)
+    }
+
+    /** İki yunus art arda sıçrayarak Boğaz'dan geçer; biri takla atar. */
+    private fun drawDolphins(c: SceneContext) {
+        val md = minDim; val d = surprise.dir; val tm = surprise.time; val sz = md * 0.082f
+        val y = horizonY + (waterBottom - horizonY) * 0.80f; val x0 = width * 0.5f - d * minOf(width * 0.15f, md * 0.24f); val hop = sz * 2.7f
+        for (n in 0..1) for (j in 0..2) {
+            val p = (tm - n * 0.55f - j * 2.35f - 0.2f) / 1.7f
+            if (p > 0f && p < 1.4f) dolphinA.leap(c, x0 + d * (hop * j - n * sz * 1.5f), y + n * md * 0.018f, sz * (1f - 0.12f * n), d, p, n == 0 && j == 1, width)
+        }
+    }
+
+    /** Martı dalışa geçer, arabadan bir simit kapıp kaçar. */
+    private fun drawThief(c: SceneContext) {
+        val md = minDim; val p = surprise.p; val sx = simit.simitX; val sy = simit.simitY; val grab = 0.46f; val s = md * 0.088f
+        val x: Float; val y: Float
+        if (p < grab) { val q = p / grab; val e = q * q * (3f - 2f * q); x = sx + md * 0.62f * (1f - q); y = sy - md * 0.44f * (1f - e) }
+        else { val q = (p - grab) / (1f - grab); x = sx - (sx + md * 0.25f) * (0.35f * q + 0.65f * q * q); y = sy - md * 0.52f * q * (0.5f + 0.5f * q) }
+        val near = kotlin.math.exp(-((p - grab) / 0.07f) * ((p - grab) / 0.07f))
+        val flap = sin(c.t * (11f + 8f * near)) * (if (p < grab * 0.75f) 0.35f else 1f) + (if (p < grab * 0.75f) 0.55f else 0.1f)
+        thief.draw(c, x + s * 0.6f, y, s, -1f, if (p < grab) 22f * (1f - near) else -16f * (1f - near), flap, p > grab)
     }
 
     private fun drawShores(c: SceneContext) {
@@ -472,6 +501,7 @@ class IstanbulScene : CityScene() {
         c.fog(2)
         promenade.draw(c, groundColor, metalColor)
         simit.draw(c)
+        if (surprise.id == THIEF) drawThief(c)
         trees.draw(c, FRONT_TREES, 0f)
     }
 
@@ -499,6 +529,7 @@ class IstanbulScene : CityScene() {
         lerpColor(c.pal.shade(LEAD, 0.15f), multiply(FLOOD, LEAD), clamp01(c.nightLit * 0.45f))
 
     private companion object {
+        const val DOLPHINS = 0; const val THIEF = 1; const val FLOCK = 2; const val FIREWORKS = 3
 
         val EURO_LAND = 0xFF7D8A76.toInt()
         val EURO_TONES = intArrayOf(0xFFE9DEC8.toInt(), 0xFFDCC09A.toInt(), 0xFFD8AB94.toInt(), 0xFFEFEBE2.toInt(), 0xFFC4CACD.toInt())

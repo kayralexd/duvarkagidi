@@ -59,15 +59,22 @@ class HouseRow(private val tones: IntArray, private val roofTone: Int) {
      * (l, base) sol alt köşe. roofH > 0 ise kırma çatı, değilse düz teras.
      * cols/rows: pencere sayısı; trimW > 0 ise kat silmesi ve cumba çizilir.
      */
-    fun add(l: Float, base: Float, w: Float, h: Float, roofH: Float, cols: Int, rows: Int, rnd: Random, trimW: Float = 0f, down: Float = 0f) {
+    fun add(l: Float, base: Float, w: Float, h: Float, roofH: Float, cols: Int, rows: Int, rnd: Random, trimW: Float = 0f, down: Float = 0f,
+            inset: Float = -1f, dormers: Int = 0) {
         val r = l + w; val t = base - h
         val wall = walls[rnd.nextInt(walls.size)]
         wall.addRect(l, t, r, base + down, Path.Direction.CW)
         CityDetail.rectShade(shade, l, t, r, base + down, 0.30f)
         if (roofH > 0f) {
-            val o = w * 0.07f; val i = w * (0.20f + rnd.nextFloat() * 0.08f)
+            val o = w * 0.07f; val i = if (inset >= 0f) w * inset else w * (0.20f + rnd.nextFloat() * 0.08f)
             roofs.moveTo(l - o, t); roofs.lineTo(l + i, t - roofH); roofs.lineTo(r - i, t - roofH); roofs.lineTo(r + o, t); roofs.close()
             roofShade.moveTo(r - i, t - roofH); roofShade.lineTo(r + o, t); roofShade.lineTo(r - w * 0.30f, t); roofShade.close()
+            // Çatı pencereleri (mansart)
+            for (d in 0 until dormers) {
+                val dx = l + w * (d + 0.5f) / dormers; val dw = minOf(w / dormers * 0.26f, roofH * 0.34f)
+                trim.addRect(dx - dw, t - roofH * 0.72f, dx + dw, t - roofH * 0.08f, Path.Direction.CW)
+                windows.add(dx - dw * 0.55f, t - roofH * 0.60f, dx + dw * 0.55f, t - roofH * 0.12f, rnd)
+            }
             // Baca
             if (rnd.nextFloat() < 0.5f) { val bx = l + w * 0.34f; wall.addRect(bx, t - roofH * 1.45f, bx + w * 0.08f, t - roofH * 0.6f, Path.Direction.CW) }
         } else {

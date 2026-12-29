@@ -6,6 +6,9 @@ import android.graphics.Path
 import android.graphics.Shader
 import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.Scenery
+import com.duvarkagidi.canli.scene.effects.Fireworks
+import com.duvarkagidi.canli.scene.effects.Flock
+import com.duvarkagidi.canli.scene.effects.Surprise
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import java.util.Random
@@ -26,6 +29,10 @@ abstract class CityScene : Scenery() {
     private val streakPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val glowPaint = Paint()
 
+    /** Ara sıra çıkan sürprizler; hangileri olduğunu şehir belirler. */
+    abstract override val surprise: Surprise
+    protected val fireworks = Fireworks()
+    protected val flock = Flock()
     protected abstract val boat: Boat
     protected abstract val seed: Long
     protected abstract val skylineColor: Int
@@ -64,6 +71,7 @@ abstract class CityScene : Scenery() {
     override fun update(c: SceneContext) {
         boat.update(c)
         gulls.update(c, minDim)
+        surprise.update(c)
         updateCity(c)
     }
 
@@ -80,6 +88,15 @@ abstract class CityScene : Scenery() {
         if (c.nightLit > 0.02f) { streakPaint.alpha = (c.nightLit * 255).toInt(); canvas.drawPath(streaks, streakPaint) }
         drawExtraReflection(c)
         boat.drawReflection(c, 0.15f)
+    }
+
+    protected fun drawFireworks(c: SceneContext, l: Float = 0.18f, r: Float = 0.82f) {
+        fireworks.draw(c, surprise.time, (surprise.r * 1000).toInt(), width * l, width * r, maxOf(skyTopY * 1.2f, mountainTopY * 0.45f), maxOf(skyTopY * 1.5f, mountainTopY * 1.02f), horizonY, minDim * 0.16f)
+    }
+
+    protected fun drawFlock(c: SceneContext) {
+        val p = surprise.p; val d = surprise.dir
+        flock.draw(c, width * (if (d > 0) -0.25f + 1.5f * p else 1.25f - 1.5f * p), skyTopY + (mountainTopY - skyTopY) * (0.2f + 0.5f * surprise.r), minDim * 0.017f, d, 1f)
     }
 
     /** Gece şehrin üstündeki sıcak ışıma; silüetten önce çizilir. */

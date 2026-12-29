@@ -955,6 +955,7 @@ class DesktopApp(private val startHidden: Boolean) {
         val row3 = JPanel(FlowLayout(FlowLayout.LEFT, 8, 4))
         row3.add(JLabel("Sahne:")); row3.add(sceneCombo)
         val btnRow = JPanel(FlowLayout(FlowLayout.RIGHT, 8, 4))
+        btnRow.add(JButton("Sürpriz göster").apply { addActionListener { state.surpriseRequests++ } })
         btnRow.add(JButton("Gerçek havaya dön").apply { addActionListener { revert() } })
         btnRow.add(JButton("Kapat").apply { addActionListener { revert() } })
         val panel = JPanel()

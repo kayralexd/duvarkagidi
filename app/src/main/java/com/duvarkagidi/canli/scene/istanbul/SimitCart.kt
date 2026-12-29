@@ -15,6 +15,10 @@ class SimitCart {
     private val glow = Glow(0xFFFFD58A.toInt())
     private var x = 0f; private var y = 0f; private var bx = 0f; private var s = 1f
 
+    /** Martının simit kapacağı nokta. */
+    val simitX get() = x - s * 0.30f
+    val simitY get() = y - s * 0.70f
+
     /** Birim: araba yüksekliği 1, taban y = 0. */
     fun build(cartX: Float, base: Float, benchX: Float, minDim: Float) {
         x = cartX; y = base; bx = benchX; s = minDim * 0.150f

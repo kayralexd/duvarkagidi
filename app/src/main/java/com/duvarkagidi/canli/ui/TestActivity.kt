@@ -123,6 +123,10 @@ class TestActivity : Activity() {
             text = "Şimdiye dön"
             setOnClickListener { followNow = true; syncSlidersToNow(); onSettingsChanged() }
         }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        controls.addView(Button(this).apply {
+            text = "Sürpriz göster"
+            setOnClickListener { state.surpriseRequests++ }
+        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
 
         tempLabel = label(controls)
         tempBar = seekBar(controls, 50) { onSettingsChanged() }   // -15..35 °C

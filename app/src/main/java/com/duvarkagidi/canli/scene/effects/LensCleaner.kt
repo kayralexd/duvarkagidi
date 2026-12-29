@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import com.duvarkagidi.canli.scene.Rand
 import com.duvarkagidi.canli.scene.SceneContext
+import com.duvarkagidi.canli.scene.SceneId
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import kotlin.math.PI
@@ -17,6 +18,7 @@ import kotlin.math.sqrt
 /**
  * Sürpriz: nadiren "kamera merceği" lekelenir, aşağıdan biri çıkıp camı siler,
  * göz kırpıp başparmağını kaldırır ve gider. Etkin değilken hiçbir şey çizmez.
+ * Gelen kişi sahneye göre değişir: Paris'te bereli, Londra'da melon şapkalı, ormanda ayı yavrusu.
  *
  * Birim: karakterin boyu 1; orijin ekranın alt kenarı, y yukarı doğru eksi.
  */
@@ -40,8 +42,11 @@ class LensCleaner {
     private var trailN = 0; private var trailT = 0f
     private var handX = 0f; private var handY = 0f
 
-    fun trigger(w: Float, hh: Float) {
-        h = hh
+    private var place = SceneId.ISTANBUL
+    private val bear get() = place == SceneId.NATURE
+
+    fun trigger(w: Float, hh: Float, scene: SceneId) {
+        h = hh; place = scene
         val portrait = hh > w
         s = if (portrait) w * 0.92f else minOf(hh * 0.62f, w * 0.40f)
         // Yatayda yana geçer ki alttaki yazıyı kapatmasın
@@ -59,10 +64,10 @@ class LensCleaner {
         trailA.fill(0f); trailN = 0; time = 0f
     }
 
-    fun update(dt: Float, w: Float, hh: Float) {
+    fun update(dt: Float, w: Float, hh: Float, scene: SceneId) {
         if (time < 0f) {
             next -= dt
-            if (next <= 0f) { next = 1200f + rand.next() * 2400f; trigger(w, hh) }
+            if (next <= 0f) { next = 1200f + rand.next() * 2400f; trigger(w, hh, scene) }
             return
         }
         time += dt
@@ -168,25 +173,28 @@ class LensCleaner {
         val wiping = smooth((time - WIPE0 + 0.3f) / 0.4f) * (1f - smooth((time - WIPE1) / 0.4f))
         val done = smooth((time - WIPE1 - 0.35f) / 0.35f)
         val lean = handX * 0.13f * wiping
-        val skin = col(SKIN); val skinD = col(SKIN_DARK); val shirt = col(SHIRT); val shirtD = col(SHIRT_DARK)
-        val blue = col(DENIM); val blueD = col(DENIM_DARK); val dark = col(HAIR)
+        val skin = col(if (bear) FUR else SKIN); val skinD = col(if (bear) FUR_DARK else SKIN_DARK); val dark = col(if (place == SceneId.TROPICAL) 0xFF6A4326.toInt() else HAIR)
+        val shirt: Int; val shirtD: Int
+        when (place) {
+            SceneId.PARIS -> { shirt = col(0xFFF6F3EA.toInt()); shirtD = col(0xFF2F4A78.toInt()) }
+            SceneId.LONDON -> { shirt = col(0xFF3A4152.toInt()); shirtD = col(0xFF2A3040.toInt()) }
+            SceneId.NEW_YORK -> { shirt = col(0xFFF08A32.toInt()); shirtD = col(0xFFC76A1E.toInt()) }
+            SceneId.TROPICAL -> { shirt = col(0xFF2FA79B.toInt()); shirtD = col(0xFF23877D.toInt()) }
+            SceneId.NATURE -> { shirt = skin; shirtD = skinD }
+            else -> { shirt = col(SHIRT); shirtD = col(SHIRT_DARK) }
+        }
 
         // Gövde
         canvasSkew(k, -lean * 0.8f)
         p.reset(); p.moveTo(-0.30f, 0.05f); p.cubicTo(-0.31f, -0.22f, -0.30f, -0.38f, -0.20f, -0.425f)
         p.quadTo(0f, -0.49f, 0.20f, -0.425f); p.cubicTo(0.30f, -0.38f, 0.31f, -0.22f, 0.30f, 0.05f); p.close()
         fill.color = shirt; k.drawPath(p, fill)
+        if (place == SceneId.PARIS) { line.strokeWidth = 0.026f; line.color = shirtD; for (i in 0..6) { val yy = -0.395f + i * 0.066f; val hw = STRIPE[i]; k.drawLine(-hw, yy, hw, yy, line) } }
+        if (place == SceneId.TROPICAL) { for (i in 0 until 9) flower(k, (i % 3 - 1) * 0.205f + (i / 3 % 2) * 0.030f, -0.345f + (i / 3) * 0.155f, 0.040f, col(if (i % 2 == 0) 0xFFFFE9B0.toInt() else 0xFFFF8A7A.toInt()), col(0xFFE8A23C.toInt())) }
         // Boyun
         p.reset(); p.moveTo(-0.062f, -0.56f); p.lineTo(0.062f, -0.56f); p.lineTo(0.075f, -0.445f); p.quadTo(0f, -0.385f, -0.075f, -0.445f); p.close()
         fill.color = skinD; k.drawPath(p, fill)
-        // Tulum
-        p.reset(); p.moveTo(-0.165f, -0.265f); p.quadTo(0f, -0.285f, 0.165f, -0.265f); p.lineTo(0.205f, 0.05f); p.lineTo(-0.205f, 0.05f); p.close()
-        fill.color = blue; k.drawPath(p, fill)
-        line.strokeWidth = 0.050f; line.color = blue
-        k.drawLine(-0.140f, -0.255f, -0.165f, -0.425f, line); k.drawLine(0.140f, -0.255f, 0.165f, -0.425f, line)
-        fill.color = blueD; p.reset(); p.addRoundRect(-0.080f, -0.195f, 0.080f, -0.075f, 0.018f, 0.018f, Path.Direction.CW); k.drawPath(p, fill)
-        line.strokeWidth = 0.006f; line.color = blue; k.drawLine(-0.072f, -0.160f, 0.072f, -0.160f, line)
-        fill.color = col(BRASS); k.drawCircle(-0.140f, -0.245f, 0.018f, fill); k.drawCircle(0.140f, -0.245f, 0.018f, fill)
+        outfit(k, ::col)
 
         // Sol kol (ekranda solda): dururken aşağıda, iş bitince başparmak
         val lx = -0.245f; val ly = -0.355f
@@ -201,17 +209,117 @@ class LensCleaner {
 
         val sk = -lean * 0.8f
         val gxs = gx + sk * gy
-        glove(k, gxs, gy, col(GLOVE), col(GLOVE_DARK), done)
+        val gl = col(if (bear) FUR else if (place == SceneId.LONDON) 0xFFF4F2EC.toInt() else if (place == SceneId.NEW_YORK) 0xFFE8BE4A.toInt() else if (place == SceneId.TROPICAL) 0xFFFF8A7A.toInt() else GLOVE)
+        val glD = col(if (bear) FUR_DARK else if (place == SceneId.LONDON) 0xFFCFCBC0.toInt() else if (place == SceneId.NEW_YORK) 0xFFC2972A.toInt() else if (place == SceneId.TROPICAL) 0xFFD9655A.toInt() else GLOVE_DARK)
+        glove(k, gxs, gy, gl, glD, done)
         // Sağ kol ve bez (baştan sonra: cama en yakın)
         val ry = -0.355f; val rx = 0.235f + sk * ry
         arm(k, rx, ry, handX, handY, 0.80f, 1f, shirt, shirtD)
-        cloth(k, handX, handY, col(CLOTH), col(CLOTH_DARK), wiping)
-        glove(k, handX, handY + 0.012f, col(GLOVE), col(GLOVE_DARK), 0f)
+        if (bear) leaf(k, handX, handY, col(0xFF6FA648.toInt()), col(0xFF4B7F33.toInt()), wiping) else cloth(k, handX, handY, col(CLOTH), col(CLOTH_DARK), wiping)
+        glove(k, handX, handY + 0.012f, gl, glD, 0f)
     }
 
     private fun canvasSkew(k: Canvas, v: Float) { k.save(); k.skew(v, 0f) }
 
+    /** Sahneye özgü üst kıyafet (gömleğin üstü). */
+    private fun outfit(k: Canvas, col: (Int) -> Int) {
+        when (place) {
+            SceneId.PARIS -> { // kırmızı fular
+                fill.color = col(0xFFD0403A.toInt()); p.reset(); p.moveTo(-0.115f, -0.475f); p.quadTo(0f, -0.395f, 0.115f, -0.475f); p.lineTo(0.125f, -0.425f); p.quadTo(0f, -0.335f, -0.125f, -0.425f); p.close(); k.drawPath(p, fill)
+                p.reset(); p.moveTo(0.045f, -0.385f); p.lineTo(0.135f, -0.255f); p.lineTo(0.065f, -0.235f); p.lineTo(0.010f, -0.375f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFFA82E2A.toInt()); k.drawCircle(0.030f, -0.385f, 0.026f, fill)
+            }
+            SceneId.LONDON -> { // ceket yakası, gömlek ve kravat
+                fill.color = col(0xFFF4F2EC.toInt()); p.reset(); p.moveTo(-0.085f, -0.455f); p.lineTo(0.085f, -0.455f); p.lineTo(0f, -0.130f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFFB23A3A.toInt()); p.reset(); p.moveTo(-0.024f, -0.425f); p.lineTo(0.024f, -0.425f); p.lineTo(0.016f, -0.390f); p.lineTo(0.034f, -0.235f); p.lineTo(0f, -0.180f); p.lineTo(-0.034f, -0.235f); p.lineTo(-0.016f, -0.390f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFF2A3040.toInt()); for (o in intArrayOf(-1, 1)) { p.reset(); p.moveTo(o * 0.078f, -0.470f); p.lineTo(o * 0.150f, -0.420f); p.lineTo(o * 0.122f, -0.340f); p.lineTo(o * 0.142f, -0.318f); p.lineTo(0f, -0.105f); p.close(); k.drawPath(p, fill) }
+                fill.color = col(0xFFF4F2EC.toInt()); p.reset(); p.moveTo(0.165f, -0.300f); p.lineTo(0.185f, -0.335f); p.lineTo(0.203f, -0.305f); p.lineTo(0.222f, -0.330f); p.lineTo(0.230f, -0.285f); p.lineTo(0.165f, -0.285f); p.close(); k.drawPath(p, fill)
+                fill.color = col(BRASS); k.drawCircle(0f, -0.070f, 0.014f, fill); k.drawCircle(0f, 0.0f, 0.014f, fill)
+            }
+            SceneId.NEW_YORK -> { // reflektörlü yelek
+                fill.color = col(0xFF3B4658.toInt()); p.reset(); p.moveTo(-0.090f, -0.455f); p.lineTo(0.090f, -0.455f); p.lineTo(0.052f, 0.05f); p.lineTo(-0.052f, 0.05f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFFF6F08A.toInt()); for (o in intArrayOf(-1, 1)) k.drawRect(minOf(o * 0.150f, o * 0.192f), -0.425f, maxOf(o * 0.150f, o * 0.192f), 0.05f, fill)
+                k.drawRect(-0.292f, -0.165f, -0.068f, -0.118f, fill); k.drawRect(0.068f, -0.165f, 0.292f, -0.118f, fill)
+            }
+            SceneId.TROPICAL -> { // çiçek kolye
+                for (i in 0..8) { val a = 0.35f + i * 0.305f; flower(k, cos(a) * 0.150f, -0.455f + sin(a) * 0.150f, 0.034f, col(if (i % 2 == 0) 0xFFFF6FA0.toInt() else 0xFFFFF4E4.toInt()), col(0xFFF2B63C.toInt())) }
+            }
+            SceneId.NATURE -> { // açık renk göbek
+                fill.color = col(FUR_LIGHT); k.drawOval(-0.165f, -0.385f, 0.165f, 0.12f, fill)
+            }
+            else -> {
+                p.reset(); p.moveTo(-0.165f, -0.265f); p.quadTo(0f, -0.285f, 0.165f, -0.265f); p.lineTo(0.205f, 0.05f); p.lineTo(-0.205f, 0.05f); p.close()
+                fill.color = col(DENIM); k.drawPath(p, fill)
+                line.strokeWidth = 0.050f; line.color = col(DENIM)
+                k.drawLine(-0.140f, -0.255f, -0.165f, -0.425f, line); k.drawLine(0.140f, -0.255f, 0.165f, -0.425f, line)
+                fill.color = col(DENIM_DARK); p.reset(); p.addRoundRect(-0.080f, -0.195f, 0.080f, -0.075f, 0.018f, 0.018f, Path.Direction.CW); k.drawPath(p, fill)
+                line.strokeWidth = 0.006f; line.color = col(DENIM); k.drawLine(-0.072f, -0.160f, 0.072f, -0.160f, line)
+                fill.color = col(BRASS); k.drawCircle(-0.140f, -0.245f, 0.018f, fill); k.drawCircle(0.140f, -0.245f, 0.018f, fill)
+            }
+        }
+    }
+
+    private fun flower(k: Canvas, x: Float, y: Float, r: Float, c: Int, mid: Int) {
+        fill.color = c; for (i in 0 until 5) { val a = i * 1.2566f - 1.57f; k.drawCircle(x + cos(a) * r * 0.62f, y + sin(a) * r * 0.62f, r * 0.46f, fill) }
+        fill.color = mid; k.drawCircle(x, y, r * 0.30f, fill)
+    }
+
+    /** Ayı yavrusunun bezi: kocaman bir yaprak. */
+    private fun leaf(k: Canvas, x: Float, y: Float, c: Int, cd: Int, w: Float) {
+        k.save(); k.rotate(-28f + sin(time * 13f) * 7f * w, x, y)
+        p.reset(); p.moveTo(x - 0.215f, y); p.quadTo(x - 0.10f, y - 0.165f, x + 0.06f, y - 0.120f); p.quadTo(x + 0.16f, y - 0.085f, x + 0.215f, y); p.quadTo(x + 0.16f, y + 0.085f, x + 0.06f, y + 0.120f); p.quadTo(x - 0.10f, y + 0.165f, x - 0.215f, y); p.close()
+        fill.color = c; k.drawPath(p, fill); line.color = cd; line.strokeWidth = 0.010f; k.drawLine(x - 0.270f, y, x + 0.195f, y, line)
+        line.strokeWidth = 0.006f; for (i in -2..2) { val q = x + i * 0.070f; k.drawLine(q - 0.02f, y, q + 0.035f, y - 0.075f, line); k.drawLine(q - 0.02f, y, q + 0.035f, y + 0.075f, line) }
+        k.restore()
+    }
+
+    /** Sahneye özgü şapka. */
+    private fun hat(k: Canvas, col: (Int) -> Int) {
+        when (place) {
+            SceneId.PARIS -> { // yana yatık bere
+                p.reset(); p.moveTo(-0.150f, -0.752f); p.cubicTo(-0.245f, -0.800f, -0.225f, -0.915f, -0.060f, -0.925f); p.cubicTo(0.090f, -0.935f, 0.205f, -0.880f, 0.155f, -0.752f); p.quadTo(0f, -0.815f, -0.150f, -0.752f); p.close()
+                fill.color = col(0xFFC03A38.toInt()); k.drawPath(p, fill)
+                p.reset(); p.moveTo(-0.153f, -0.738f); p.quadTo(0f, -0.808f, 0.153f, -0.738f); p.lineTo(0.150f, -0.768f); p.quadTo(0f, -0.838f, -0.150f, -0.768f); p.close(); fill.color = col(0xFF93292A.toInt()); k.drawPath(p, fill)
+                line.strokeWidth = 0.014f; line.color = col(0xFF93292A.toInt()); k.drawLine(-0.045f, -0.920f, -0.035f, -0.955f, line)
+            }
+            SceneId.LONDON -> { // melon şapka
+                fill.color = col(0xFF2B2E38.toInt()); p.reset(); p.moveTo(-0.138f, -0.770f); p.cubicTo(-0.150f, -0.905f, -0.090f, -0.965f, 0f, -0.965f); p.cubicTo(0.090f, -0.965f, 0.150f, -0.905f, 0.138f, -0.770f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFF565C6E.toInt()); k.drawRect(-0.141f, -0.815f, 0.141f, -0.780f, fill)
+                fill.color = col(0xFF2B2E38.toInt()); p.reset(); p.moveTo(-0.215f, -0.795f); p.quadTo(-0.205f, -0.748f, 0f, -0.748f); p.quadTo(0.205f, -0.748f, 0.215f, -0.795f); p.quadTo(0.120f, -0.778f, 0f, -0.780f); p.quadTo(-0.120f, -0.778f, -0.215f, -0.795f); p.close(); k.drawPath(p, fill)
+            }
+            SceneId.NEW_YORK -> { // sarı baret
+                fill.color = col(0xFFF2C230.toInt()); p.reset(); p.moveTo(-0.158f, -0.752f); p.cubicTo(-0.168f, -0.890f, -0.090f, -0.945f, 0f, -0.945f); p.cubicTo(0.090f, -0.945f, 0.168f, -0.890f, 0.158f, -0.752f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFFD9A41C.toInt()); p.reset(); p.addRoundRect(-0.022f, -0.962f, 0.022f, -0.775f, 0.018f, 0.018f, Path.Direction.CW); k.drawPath(p, fill)
+                line.strokeWidth = 0.010f; line.color = col(0xFFD9A41C.toInt()); k.drawLine(-0.085f, -0.915f, -0.100f, -0.785f, line); k.drawLine(0.085f, -0.915f, 0.100f, -0.785f, line)
+                p.reset(); p.moveTo(-0.190f, -0.752f); p.quadTo(0f, -0.812f, 0.190f, -0.752f); p.quadTo(0.150f, -0.722f, 0f, -0.752f); p.quadTo(-0.150f, -0.722f, -0.190f, -0.752f); p.close(); fill.color = col(0xFFE3B023.toInt()); k.drawPath(p, fill)
+            }
+            SceneId.TROPICAL -> { // hasır şapka
+                fill.color = col(0xFFE9C883.toInt()); p.reset(); p.moveTo(-0.130f, -0.785f); p.cubicTo(-0.135f, -0.905f, -0.080f, -0.945f, 0f, -0.945f); p.cubicTo(0.080f, -0.945f, 0.135f, -0.905f, 0.130f, -0.785f); p.close(); k.drawPath(p, fill)
+                fill.color = col(0xFFE2584E.toInt()); k.drawRect(-0.133f, -0.828f, 0.133f, -0.785f, fill)
+                fill.color = col(0xFFDDB768.toInt()); p.reset(); p.moveTo(-0.285f, -0.762f); p.quadTo(-0.13f, -0.800f, 0f, -0.800f); p.quadTo(0.13f, -0.800f, 0.285f, -0.762f); p.quadTo(0.15f, -0.732f, 0f, -0.752f); p.quadTo(-0.15f, -0.732f, -0.285f, -0.762f); p.close(); k.drawPath(p, fill)
+                flower(k, 0.105f, -0.812f, 0.042f, col(0xFFFFF4E4.toInt()), col(0xFFF2B63C.toInt()))
+            }
+            else -> {
+                p.reset(); p.moveTo(-0.162f, -0.738f); p.cubicTo(-0.170f, -0.880f, -0.090f, -0.930f, 0f, -0.930f)
+                p.cubicTo(0.090f, -0.930f, 0.170f, -0.880f, 0.162f, -0.738f); p.quadTo(0f, -0.800f, -0.162f, -0.738f); p.close()
+                fill.color = col(CAP); k.drawPath(p, fill)
+                p.reset(); p.moveTo(-0.150f, -0.752f); p.quadTo(0f, -0.830f, 0.150f, -0.752f); p.quadTo(0.128f, -0.722f, 0f, -0.752f - 0.012f); p.quadTo(-0.128f, -0.722f, -0.150f, -0.752f); p.close()
+                fill.color = col(CAP_DARK); k.drawPath(p, fill)
+                fill.color = col(0xFFFFFFFF.toInt()); k.drawCircle(0f, -0.856f, 0.034f, fill)
+                fill.color = col(CAP_DARK); k.drawCircle(0f, -0.856f, 0.021f, fill)
+                fill.color = col(0xFFBFE4FF.toInt()); k.drawCircle(-0.006f, -0.862f, 0.009f, fill)
+                fill.color = col(CAP_DARK); k.drawCircle(0f, -0.930f, 0.013f, fill)
+            }
+        }
+    }
+
     private fun drawHead(k: Canvas, skin: Int, skinD: Int, hair: Int, col: (Int) -> Int, done: Float) {
+        if (bear) {
+            for (o in intArrayOf(-1, 1)) { fill.color = skinD; k.drawCircle(o * 0.130f, -0.840f, 0.062f, fill); fill.color = col(FUR_LIGHT); k.drawCircle(o * 0.130f, -0.836f, 0.034f, fill) }
+            fill.color = skin; k.drawOval(-0.185f, -0.865f, 0.185f, -0.490f, fill)
+            fill.color = col(FUR_LIGHT); k.drawOval(-0.088f, -0.660f, 0.088f, -0.505f, fill)
+            fill.color = withAlpha(col(CHEEK), 0.40f); k.drawCircle(-0.120f, -0.612f, 0.028f, fill); k.drawCircle(0.120f, -0.612f, 0.028f, fill)
+        } else {
         // Saç arkası, kulaklar
         fill.color = hair; k.drawOval(-0.155f, -0.800f, 0.155f, -0.560f, fill)
         fill.color = skinD; k.drawCircle(-0.150f, -0.655f, 0.030f, fill); k.drawCircle(0.150f, -0.655f, 0.030f, fill)
@@ -220,6 +328,7 @@ class LensCleaner {
         p.cubicTo(0.100f, -0.495f, 0.158f, -0.590f, 0.146f, -0.730f); p.quadTo(0f, -0.860f, -0.146f, -0.730f); p.close()
         fill.color = skin; k.drawPath(p, fill)
         fill.color = withAlpha(col(CHEEK), 0.45f); k.drawCircle(-0.088f, -0.612f, 0.026f, fill); k.drawCircle(0.088f, -0.612f, 0.026f, fill)
+        }
 
         // Gözler: sağa sola bakar, silerken eli izler, sonda göz kırpar
         val look = if (time < RISE) sin((time - PEEK - 0.5f) * 4.2f) * 0.9f else (handX / halfW).coerceIn(-1f, 1f) * (1f - done)
@@ -241,8 +350,11 @@ class LensCleaner {
             p.reset(); p.moveTo(ex - 0.034f, -0.727f - up); p.quadTo(ex, -0.742f - up, ex + 0.034f, -0.727f - up); k.drawPath(p, line)
         }
         // Burun
-        line.strokeWidth = 0.010f; line.color = skinD
-        p.reset(); p.moveTo(-0.014f, -0.612f); p.quadTo(0f, -0.598f, 0.014f, -0.612f); k.drawPath(p, line)
+        if (bear) { fill.color = hair; k.drawOval(-0.036f, -0.648f, 0.036f, -0.600f, fill); fill.color = 0x99FFFFFF.toInt(); k.drawOval(-0.020f, -0.642f, 0.002f, -0.630f, fill) }
+        else { line.strokeWidth = 0.010f; line.color = skinD; p.reset(); p.moveTo(-0.014f, -0.612f); p.quadTo(0f, -0.598f, 0.014f, -0.612f); k.drawPath(p, line) }
+        // Bıyık: Paris'te ince ve kıvrık, Londra'da dolgun
+        if (place == SceneId.PARIS) for (o in intArrayOf(-1, 1)) { line.strokeWidth = 0.013f; line.color = hair; p.reset(); p.moveTo(0f, -0.584f); p.quadTo(o * 0.045f, -0.574f, o * 0.076f, -0.588f); p.quadTo(o * 0.090f, -0.598f, o * 0.080f, -0.608f); k.drawPath(p, line) }
+        if (place == SceneId.LONDON) for (o in intArrayOf(-1, 1)) { fill.color = hair; p.reset(); p.moveTo(0f, -0.596f); p.quadTo(o * 0.050f, -0.606f, o * 0.082f, -0.570f); p.quadTo(o * 0.040f, -0.562f, 0f, -0.576f); p.close(); k.drawPath(p, fill) }
         // Ağız: silerken dili dışarıda, bitince geniş gülümseme
         if (done > 0.4f) {
             p.reset(); p.moveTo(-0.058f, -0.572f); p.quadTo(0f, -0.560f, 0.058f, -0.572f); p.quadTo(0.040f, -0.516f, 0f, -0.516f); p.quadTo(-0.040f, -0.516f, -0.058f, -0.572f); p.close()
@@ -254,16 +366,7 @@ class LensCleaner {
             line.strokeWidth = 0.011f; line.color = col(MOUTH)
             p.reset(); p.moveTo(-0.034f, -0.560f); p.quadTo(0.004f, -0.545f, 0.040f, -0.562f); k.drawPath(p, line)
         }
-        // Kasket
-        p.reset(); p.moveTo(-0.162f, -0.738f); p.cubicTo(-0.170f, -0.880f, -0.090f, -0.930f, 0f, -0.930f)
-        p.cubicTo(0.090f, -0.930f, 0.170f, -0.880f, 0.162f, -0.738f); p.quadTo(0f, -0.800f, -0.162f, -0.738f); p.close()
-        fill.color = col(CAP); k.drawPath(p, fill)
-        p.reset(); p.moveTo(-0.150f, -0.752f); p.quadTo(0f, -0.830f, 0.150f, -0.752f); p.quadTo(0.128f, -0.722f, 0f, -0.752f - 0.012f); p.quadTo(-0.128f, -0.722f, -0.150f, -0.752f); p.close()
-        fill.color = col(CAP_DARK); k.drawPath(p, fill)
-        fill.color = col(0xFFFFFFFF.toInt()); k.drawCircle(0f, -0.856f, 0.034f, fill)
-        fill.color = col(CAP_DARK); k.drawCircle(0f, -0.856f, 0.021f, fill)
-        fill.color = col(0xFFBFE4FF.toInt()); k.drawCircle(-0.006f, -0.862f, 0.009f, fill)
-        fill.color = col(CAP_DARK); k.drawCircle(0f, -0.930f, 0.013f, fill)
+        if (!bear) hat(k, col)
     }
 
     /** Omuzdan ele iki parçalı kol; dirsek [side] yönüne kırılır. */
@@ -310,11 +413,14 @@ class LensCleaner {
         /** Bezin yolu: üstte zikzak, sonra iki yan (x, yarı genişliğe göre) */
         val PATH_X = floatArrayOf(0.95f, -0.80f, 0.90f, -0.95f, 0.80f, -0.95f, -0.72f, 0.0f, 0.95f, 0.85f)
         val PATH_Y = floatArrayOf(-1.40f, -1.46f, -1.27f, -1.24f, -1.06f, -1.02f, -0.74f, -1.10f, -0.88f, -0.62f)
+        /** Çizgili tişörtün yarı genişlikleri */
+        val STRIPE = floatArrayOf(0.205f, 0.250f, 0.268f, 0.277f, 0.283f, 0.286f, 0.287f)
         val SPARK_X = floatArrayOf(-0.75f, 0.70f, -0.15f)
         val SPARK_Y = floatArrayOf(-1.22f, -1.38f, -1.12f)
 
         const val SKIN = 0xFFF2C6A0.toInt(); const val SKIN_DARK = 0xFFD9A27C.toInt(); const val CHEEK = 0xFFF08A7A.toInt()
         const val HAIR = 0xFF3A2A24.toInt(); const val MOUTH = 0xFF8A3B3B.toInt(); const val TONGUE = 0xFFE8808A.toInt()
+        const val FUR = 0xFF9A6A43.toInt(); const val FUR_DARK = 0xFF7B5233.toInt(); const val FUR_LIGHT = 0xFFE3C29A.toInt()
         const val SHIRT = 0xFFF2F2EA.toInt(); const val SHIRT_DARK = 0xFFCFCFC8.toInt()
         const val DENIM = 0xFF3F6FA8.toInt(); const val DENIM_DARK = 0xFF315A8C.toInt(); const val BRASS = 0xFFE8B84A.toInt()
         const val CAP = 0xFFD9534A.toInt(); const val CAP_DARK = 0xFFA83A34.toInt()

@@ -15,6 +15,7 @@ import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import com.duvarkagidi.canli.scene.effects.CloudLayer
 import com.duvarkagidi.canli.scene.effects.FogLayer
 import com.duvarkagidi.canli.scene.effects.Precipitation
+import com.duvarkagidi.canli.scene.effects.BannerFlight
 import com.duvarkagidi.canli.scene.effects.LensCleaner
 import com.duvarkagidi.canli.scene.effects.SkyEvents
 import com.duvarkagidi.canli.scene.cappadocia.CappadociaScene
@@ -59,6 +60,9 @@ class SceneRenderer(private val state: SceneState) {
     private val precip = Precipitation()
     private val events = SkyEvents()
     private val lensCleaner = LensCleaner()
+    private val banner = BannerFlight()
+    private var surpriseSeen = state.surpriseRequests
+    private var surpriseStep = 0
     private val ctx = SceneContext(pal, blend)
 
     private var sceneId = state.sceneId
@@ -224,6 +228,8 @@ class SceneRenderer(private val state: SceneState) {
         } else {
             sc.drawBack(ctx)
         }
+        banner.update(ctx, state.showDedication, w)
+        banner.draw(ctx, sc)
         val p3 = System.nanoTime(); perfNs[2] += p3 - p2
 
         if (sc.hasWater) drawWater(canvas, sunAlt, moonAlt, skyVis)
@@ -244,8 +250,9 @@ class SceneRenderer(private val state: SceneState) {
 
         if (state.showDedication) drawDedication(canvas, w, h)
 
+        if (state.surpriseRequests != surpriseSeen) { surpriseSeen = state.surpriseRequests; showNextSurprise(w, h) }
         // Sürpriz: nadiren biri çıkıp kamerayı siler
-        lensCleaner.update(dt, w, h)
+        lensCleaner.update(dt, w, h, sceneId)
         lensCleaner.draw(canvas, ctx)
         val p5 = System.nanoTime(); perfNs[4] += p5 - p4
 
@@ -253,6 +260,18 @@ class SceneRenderer(private val state: SceneState) {
             val n = perfInterval * 1_000L  // ns → µs / kare
             println("[perf/${sceneId.name}] güncelleme=${perfNs[0]/n}µs gökyüzü=${perfNs[1]/n}µs arka=${perfNs[2]/n}µs ön=${perfNs[3]/n}µs efekt=${perfNs[4]/n}µs")
             perfCount = 0; perfNs.fill(0L)
+        }
+    }
+
+    /** Test ekranı: her basışta sıradaki sürpriz (temizlikçi, sahnenin kendi sürprizleri, pankartlı uçak). */
+    private fun showNextSurprise(w: Float, h: Float) {
+        val sp = sc.surprise
+        val own = if (sp == null) emptyList() else (0 until sp.count).filter { sp.fits(it, pal.daylight) }
+        val k = surpriseStep++ % (own.size + 2)
+        when {
+            k == 0 -> lensCleaner.trigger(w, h, sceneId)
+            k <= own.size -> sp!!.start(own[k - 1])
+            else -> banner.trigger(ctx)
         }
     }
 

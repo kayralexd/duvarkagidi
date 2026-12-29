@@ -7,6 +7,11 @@ import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.multiply
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import com.duvarkagidi.canli.scene.city.Boat
+import com.duvarkagidi.canli.scene.city.CityDetail
+import com.duvarkagidi.canli.scene.city.Grove
+import com.duvarkagidi.canli.scene.city.HouseRow
+import com.duvarkagidi.canli.scene.effects.Fireworks
+import com.duvarkagidi.canli.scene.effects.Surprise
 import com.duvarkagidi.canli.scene.city.CityScene
 import com.duvarkagidi.canli.scene.city.CityShapes
 import com.duvarkagidi.canli.scene.city.WindowLights
@@ -21,10 +26,11 @@ import kotlin.math.sin
 class NewYorkScene : CityScene() {
     override val waterTint: Int = Color.rgb(200, 216, 228)
     override val seed = 1776L
+    override val surprise = Surprise(floatArrayOf(60f, 20f, 18f, Fireworks.DURATION), intArrayOf(Surprise.ANY, Surprise.ANY, Surprise.DAY, Surprise.NIGHT), 1776L)
     override val skylineColor = BACK
     override val groundColor = QUAY
     override val metalColor = METAL
-    override val lampFractions = floatArrayOf(0.12f, 0.45f, 0.78f)
+    override val lampFractions = floatArrayOf(0.13f, 0.5f, 0.87f)
 
     private val taxiHull = Path()
     private val taxiChecker = Path()
@@ -34,10 +40,15 @@ class NewYorkScene : CityScene() {
         intArrayOf(TAXI_YELLOW, TAXI_DARK, TAXI_CABIN, TAXI_DARK), 3)
 
     private val land = Path()
-    private val backA = Path()
-    private val backB = Path()
-    private val frontA = Path()
-    private val frontB = Path()
+    // Arkadan öne üç sıra gökdelen; gövdeler tek yolda da toplanır (yansıma için)
+    private val farTowers = HouseRow(FAR_TONES, ROOF_FLAT)
+    private val midTowers = HouseRow(MID_TONES, ROOF_FLAT)
+    private val nearTowers = HouseRow(NEAR_TONES, ROOF_FLAT)
+    private val masses = Path()
+    private val monShade = Path(); private val ribs = Path(); private val crownLines = Path()
+    private val shoreTrees = Grove(); private val quayStone = Path(); private val piers = Path()
+    private val bkRows = HouseRow(BRICK_TONES, ROOF_BRICK); private val bkBack = HouseRow(BRICK_TONES, ROOF_BRICK); private val bkTrees = Grove(); private val bkEdge = Path(); private val towerShade = Path(); private val courses = Path()
+    private val props = NewYorkProps(); private val blimp = Blimp(); private val heli = Helicopter()
     private val backWindows = WindowLights(5)
     private val waterTowers = Path()
 
@@ -67,8 +78,7 @@ class NewYorkScene : CityScene() {
 
     // Brooklyn kıyısı (sağda)
     private val brooklyn = Path()
-    private val warehouses = Path()
-    private val brooklynWindows = WindowLights(4)
+    private val waterTowersB = Path()
 
     override fun buildCity(rnd: Random) {
         buildTaxi()
@@ -76,8 +86,9 @@ class NewYorkScene : CityScene() {
         buildBridge()
         buildBrooklyn(rnd)
         boat.place(this, horizonY + (waterBottom - horizonY) * 0.3f, minDim * 0.14f, 45f, 0.5f)
-        trees.add(width * 0.02f, height, minDim * 0.30f, false, FRONT_TREES)
-        trees.add(width * 0.99f, height, minDim * 0.26f, false, FRONT_TREES)
+        trees.add(width * 0.02f, height * 0.99f, minDim * 0.38f, false, FRONT_TREES)
+        trees.add(width * 0.985f, height * 0.995f, minDim * 0.32f, false, FRONT_TREES)
+        props.build(width * (if (portrait) 0.27f else 0.225f), width * (if (portrait) 0.77f else 0.775f), waterBottom + (height - waterBottom) * (if (portrait) 0.32f else 0.46f), minDim)
     }
 
     private fun buildTaxi() {
@@ -101,36 +112,40 @@ class NewYorkScene : CityScene() {
 
     private fun buildSkyline(rnd: Random) {
         val w = width; val hz = horizonY; val md = minDim
-        land.reset(); backA.reset(); backB.reset(); frontA.reset(); frontB.reset()
+        val cw = Path.Direction.CW
+        land.reset(); farTowers.reset(); midTowers.reset(); nearTowers.reset(); masses.reset(); monShade.reset(); ribs.reset(); crownLines.reset(); shoreTrees.reset(); quayStone.reset(); piers.reset()
         waterTowers.reset(); backWindows.reset()
-        land.addRect(0f, hz - hy(0.006f), w, hz + 2f, Path.Direction.CW)
+        land.addRect(0f, hz - hy(0.006f), w, hz + 2f, cw)
 
-        // Arka sıra: Midtown (daha uzak, daha puslu)
-        var x = 0f
-        while (x < w) {
-            val bw = md * (0.022f + rnd.nextFloat() * 0.025f)
-            val bh = hy(0.045f + rnd.nextFloat() * rnd.nextFloat() * 0.10f)
-            val p = if (rnd.nextBoolean()) backA else backB
-            p.addRect(x, hz - bh, x + bw, hz, Path.Direction.CW)
-            backWindows.addGrid(x, hz - bh, x + bw, hz - hy(0.01f), md * 0.009f, hy(0.008f), rnd, 0.35f)
-            x += bw * (0.8f + rnd.nextFloat() * 0.3f)
-        }
-        // Ön sıra: Lower Manhattan
-        x = w * 0.1f
-        while (x < w * 0.8f) {
-            val bw = md * (0.028f + rnd.nextFloat() * 0.03f)
-            val bh = hy(0.03f + rnd.nextFloat() * 0.07f)
-            val p = if (rnd.nextBoolean()) frontA else frontB
-            p.addRect(x, hz - bh, x + bw, hz, Path.Direction.CW)
-            windows.addGrid(x, hz - bh, x + bw, hz - hy(0.006f), md * 0.009f, hy(0.008f), rnd, 0.6f)
-            if (rnd.nextFloat() < 0.25f) {
-                val tx = x + bw * (0.2f + rnd.nextFloat() * 0.5f)
-                val s = md * 0.007f
-                waterTowers.addRect(tx, hz - bh - s * 1.2f, tx + s, hz - bh, Path.Direction.CW)
-                CityShapes.addTriangle(waterTowers, tx - s * 0.1f, hz - bh - s * 1.2f, tx + s / 2, hz - bh - s * 1.8f, tx + s * 1.1f, hz - bh - s * 1.2f)
+        /** Kademeli gökdelen: geniş gövde, üstünde bir ya da iki daralan kat; bazılarında anten ya da su deposu. */
+        fun tower(row: HouseRow, x: Float, bw: Float, h: Float, cell: Float) {
+            val steps = if (h > hy(0.07f)) rnd.nextInt(3) else if (rnd.nextFloat() < 0.3f) 1 else 0
+            var l = x; var ww = bw; var base = hz; var left = h
+            for (q in 0..steps) {
+                val part = if (q == steps) left else left * (0.62f + rnd.nextFloat() * 0.12f)
+                row.add(l, base, ww, part, 0f, (ww / cell).toInt().coerceAtLeast(2), (part / (cell * 1.25f)).toInt().coerceAtLeast(1), rnd)
+                masses.addRect(l, base - part, l + ww, base + 1f, cw)
+                base -= part; left -= part; val cutW = ww * (0.14f + rnd.nextFloat() * 0.06f); l += cutW; ww -= 2 * cutW
             }
-            x += bw * (0.85f + rnd.nextFloat() * 0.3f)
+            val top = base; val mx = l + ww / 2; val rr = rnd.nextFloat()
+            if (rr < 0.16f && h > hy(0.06f)) masses.addRect(mx - md * 0.0007f, top - hy(0.018f), mx + md * 0.0007f, top, cw)
+            else if (rr < 0.46f && h < hy(0.075f)) { val s = md * 0.0075f; val tx = mx - s / 2
+                waterTowers.addRect(tx, top - s * 1.5f, tx + s, top - s * 0.45f, cw); CityShapes.addTriangle(waterTowers, tx - s * 0.12f, top - s * 1.5f, tx + s / 2, top - s * 2.1f, tx + s * 1.12f, top - s * 1.5f)
+                for (o in floatArrayOf(0.08f, 0.80f)) waterTowers.addRect(tx + s * o, top - s * 0.5f, tx + s * (o + 0.12f), top, cw) }
         }
+        fun hump(x: Float, c0: Float, wd: Float): Float { val q = (x / w - c0) / wd; return kotlin.math.exp(-q * q) }
+        // Midtown puslu fonda yükselir; Lower Manhattan önde
+        var x = w * 0.13f
+        while (x < w) { val bw = md * (0.020f + rnd.nextFloat() * 0.016f); tower(farTowers, x, bw, hy(0.040f + 0.085f * hump(x, 0.64f, 0.17f) + 0.030f * hump(x, 0.30f, 0.12f) + rnd.nextFloat() * 0.034f), md * 0.0062f); x += bw * (0.92f + rnd.nextFloat() * 0.12f) }
+        x = w * 0.15f
+        while (x < w * 0.95f) { val bw = md * (0.026f + rnd.nextFloat() * 0.018f); tower(midTowers, x, bw, hy(0.030f + 0.082f * hump(x, 0.32f, 0.13f) + 0.040f * hump(x, 0.62f, 0.15f) + rnd.nextFloat() * 0.026f), md * 0.0068f); x += bw * (0.96f + rnd.nextFloat() * 0.14f) }
+        x = w * 0.165f
+        while (x < w * 0.92f) { if (rnd.nextFloat() < 0.12f) { x += md * 0.03f; continue }
+            val bw = md * (0.024f + rnd.nextFloat() * 0.020f); tower(nearTowers, x, bw, hy(0.018f + 0.036f * hump(x, 0.34f, 0.16f) + rnd.nextFloat() * 0.022f), md * 0.0076f); x += bw * (0.98f + rnd.nextFloat() * 0.18f) }
+        // Kıyı: taş set, iskeleler ve park ağaçları
+        quayStone.addRect(w * 0.148f, hz - hy(0.006f), w + 2f, hz + 1f, cw)
+        x = w * 0.155f; while (x < w) { if (rnd.nextFloat() < 0.78f) shoreTrees.clump(x, hz - hy(0.0045f), md * (0.0085f + rnd.nextFloat() * 0.0045f), rnd); x += md * 0.021f }
+        for (q in floatArrayOf(0.205f, 0.372f, 0.405f)) { val pl = w * q; piers.addRect(pl, hz - hy(0.002f), pl + md * 0.055f, hz + hy(0.0045f), cw); piers.addRect(pl + md * 0.006f, hz - hy(0.013f), pl + md * 0.049f, hz - hy(0.002f), cw); CityShapes.addTriangle(piers, pl + md * 0.004f, hz - hy(0.013f), pl + md * 0.0275f, hz - hy(0.020f), pl + md * 0.051f, hz - hy(0.013f)) }
 
         // One World Trade Center: köşeleri kırpılmış, yukarı doğru incelen kule ve anten
         wtcX = w * 0.30f
@@ -144,6 +159,8 @@ class NewYorkScene : CityScene() {
         wtcSpire.addRect(wtcX - md * 0.0015f, wtcTop - hy(0.075f), wtcX + md * 0.0015f, wtcTop, Path.Direction.CW)
         windows.addGrid(wtcX - wt, wtcTop + hy(0.01f), wtcX + wt, hz - hy(0.01f), md * 0.008f, hy(0.008f), rnd, 0.7f)
 
+        monShade.moveTo(wtcX + wb, hz); monShade.lineTo(wtcX + wt, wtcTop); monShade.lineTo(wtcX + wt * 0.35f, wtcTop); monShade.lineTo(wtcX + wb * 0.55f, hz); monShade.close()
+
         // Empire State: kademeli gövde, direk ve anten
         val ex = w * 0.70f
         empire.reset(); empireTop.reset()
@@ -153,7 +170,9 @@ class NewYorkScene : CityScene() {
         empireTop.addRect(ex - md * 0.011f, hz - hy(0.222f), ex + md * 0.011f, hz - hy(0.199f), Path.Direction.CW)
         empireTop.addRect(ex - md * 0.005f, hz - hy(0.25f), ex + md * 0.005f, hz - hy(0.221f), Path.Direction.CW)
         empire.addRect(ex - md * 0.0012f, hz - hy(0.29f), ex + md * 0.0012f, hz - hy(0.249f), Path.Direction.CW)
-        backWindows.addGrid(ex - md * 0.034f, hz - hy(0.195f), ex + md * 0.034f, hz - hy(0.01f), md * 0.008f, hy(0.008f), rnd, 0.6f)
+        for ((hw, b0, t0) in listOf(Triple(0.036f, 0f, 0.10f), Triple(0.026f, 0.10f, 0.165f), Triple(0.018f, 0.165f, 0.20f), Triple(0.011f, 0.20f, 0.222f), Triple(0.005f, 0.222f, 0.25f)))
+            CityDetail.rectShade(monShade, ex - md * hw, hz - hy(t0), ex + md * hw, hz - hy(b0), 0.34f)
+        for (q in -5..5) { val o = q * md * 0.0064f; val t0 = if (q * q > 16) 0.097f else if (q * q > 6) 0.162f else 0.197f; ribs.addRect(ex + o - md * 0.0011f, hz - hy(t0), ex + o + md * 0.0011f, hz - hy(0.01f), cw) }
 
         // Chrysler: art deco taç ve iğne tepe
         val cx = w * 0.585f
@@ -166,6 +185,9 @@ class NewYorkScene : CityScene() {
         CityShapes.addHalfDisc(chryslerCrown, cx, cTop - r1 * 0.55f - r2 * 0.6f, r3)
         CityShapes.addTriangle(chryslerCrown, cx - md * 0.003f, cTop - r1 * 0.55f - r2 * 0.6f - r3 * 0.6f,
             cx, hz - hy(0.24f), cx + md * 0.003f, cTop - r1 * 0.55f - r2 * 0.6f - r3 * 0.6f)
+        CityDetail.rectShade(monShade, cx - md * 0.017f, cTop, cx + md * 0.017f, hz, 0.34f)
+        for (q in -2..2) ribs.addRect(cx + q * md * 0.0062f - md * 0.001f, cTop + hy(0.006f), cx + q * md * 0.0062f + md * 0.001f, hz - hy(0.01f), cw)
+        for ((rad, dy) in listOf(r1 to 0f, r2 to r1 * 0.55f, r3 to r1 * 0.55f + r2 * 0.6f)) { CityShapes.addHalfDisc(crownLines, cx, cTop - dy + 1f, rad * 0.62f); CityDetail.domeShade(monShade, cx, cTop - dy + 1f, rad, rad) }
         backWindows.addGrid(cx - md * 0.015f, cTop + hy(0.01f), cx + md * 0.015f, hz - hy(0.01f), md * 0.008f, hy(0.008f), rnd, 0.6f)
 
         // Woolworth: gotik tepe
@@ -178,6 +200,8 @@ class NewYorkScene : CityScene() {
             val tx = wx + s * md * 0.014f
             CityShapes.addTriangle(woolworth, tx - md * 0.003f, hz - hy(0.12f), tx, hz - hy(0.132f), tx + md * 0.003f, hz - hy(0.12f))
         }
+        CityDetail.rectShade(monShade, wx - md * 0.016f, hz - hy(0.12f), wx + md * 0.016f, hz, 0.34f); CityDetail.rectShade(monShade, wx - md * 0.011f, hz - hy(0.14f), wx + md * 0.011f, hz - hy(0.12f), 0.34f)
+        CityShapes.addTriangle(monShade, wx, hz - hy(0.165f), wx + md * 0.011f, hz - hy(0.14f), wx + md * 0.003f, hz - hy(0.14f))
         windows.addGrid(wx - md * 0.015f, hz - hy(0.115f), wx + md * 0.015f, hz - hy(0.01f), md * 0.008f, hy(0.008f), rnd, 0.6f)
 
         // Özgürlük Heykeli: uzakta küçük adada
@@ -194,8 +218,9 @@ class NewYorkScene : CityScene() {
         torchY = hz - hy(0.074f)
         liberty.addCircle(torchX, torchY, md * 0.0028f, Path.Direction.CW)
 
-        skyline.addPath(land); skyline.addPath(backA); skyline.addPath(backB)
-        skyline.addPath(frontA); skyline.addPath(frontB); skyline.addPath(wtc); skyline.addPath(wtcSpire)
+        // Üst üste binen gövdeler tek dış çizgiye indirilir: yansıma her karede defalarca çizilir
+        val outline = Path(); if (!outline.op(masses, masses, Path.Op.UNION)) outline.addPath(masses)
+        skyline.addPath(land); skyline.addPath(outline); skyline.addPath(wtc); skyline.addPath(wtcSpire)
         skyline.addPath(empire); skyline.addPath(empireTop); skyline.addPath(chrysler); skyline.addPath(chryslerCrown)
         skyline.addPath(woolworth)
         mountainTopY = hz - hy(0.335f)
@@ -222,6 +247,12 @@ class NewYorkScene : CityScene() {
         }
         body.op(arches, Path.Op.DIFFERENCE)
         p.addPath(body)
+        val side = Path(); val n = (((base - top) / (w * 0.13f)).toInt()).coerceIn(6, 40); val lines = Path()
+        side.addRect(x + w * 0.335f, top - w * 0.06f, x + w * 0.56f, base, Path.Direction.CW); side.addRect(x - w * 0.56f, top + w * 0.05f, x + w * 0.56f, top + w * 0.085f, Path.Direction.CW)
+        for (s in floatArrayOf(-1f, 1f)) side.addRect(x + s * w * 0.2f - aw / 2 - w * 0.045f, archTop + aw * 0.5f, x + s * w * 0.2f - aw / 2, archBottom, Path.Direction.CW)
+        side.op(body, Path.Op.INTERSECT); towerShade.addPath(side)
+        for (i in 1 until n) { val yy = top + (base - top) * i / n; lines.addRect(x - w / 2, yy, x + w / 2, yy + w * 0.012f, Path.Direction.CW) }
+        lines.op(body, Path.Op.INTERSECT); courses.addPath(lines)
     }
 
     private fun buildBridge() {
@@ -230,7 +261,7 @@ class NewYorkScene : CityScene() {
         val nearX = w * 0.84f
         val farTop = hz - hy(0.115f)
         val nearTop = hz - hy(0.25f)
-        towers.reset()
+        towers.reset(); towerShade.reset(); courses.reset()
         addStoneTower(towers, farX, farTop, hz + hy(0.006f), md * 0.036f)
         addStoneTower(towers, nearX, nearTop, hz + hy(0.11f), md * 0.085f)
 
@@ -283,23 +314,27 @@ class NewYorkScene : CityScene() {
 
     private fun buildBrooklyn(rnd: Random) {
         val w = width; val hz = horizonY; val md = minDim
-        brooklyn.reset(); warehouses.reset(); brooklynWindows.reset()
+        brooklyn.reset(); bkRows.reset(); bkBack.reset(); bkTrees.reset(); bkEdge.reset(); waterTowersB.reset()
         brooklyn.moveTo(w * 0.86f, hz + 2f)
-        brooklyn.quadTo(w * 0.93f, hz - hy(0.008f), w, hz - hy(0.012f))
-        brooklyn.lineTo(w, waterBottom)
-        brooklyn.lineTo(w * 0.97f, waterBottom)
-        brooklyn.quadTo(w * 0.9f, hz + hy(0.07f), w * 0.86f, hz + 2f)
-        brooklyn.close()
-        var x = w * 0.885f
-        while (x < w) {
-            val t = (x - w * 0.86f) / (w * 0.14f)
-            val base = hz + hy(0.02f) + hy(0.06f) * t * t
-            val bw = md * (0.03f + rnd.nextFloat() * 0.015f) * (0.7f + t * 0.6f)
-            val bh = bw * (0.9f + rnd.nextFloat() * 0.5f)
-            warehouses.addRect(x, base - bh, x + bw, base, Path.Direction.CW)
-            brooklynWindows.addGrid(x, base - bh, x + bw, base, bw / 3.2f, bh / 3.5f, rnd, 0.85f)
-            x += bw + md * 0.004f
+        brooklyn.quadTo(w * 0.93f, hz - hy(0.008f), w, hz - hy(0.012f)); brooklyn.lineTo(w, waterBottom); brooklyn.lineTo(w * 0.97f, waterBottom)
+        brooklyn.quadTo(w * 0.9f, hz + hy(0.07f), w * 0.86f, hz + 2f); brooklyn.close()
+        // Su kenarı: t = 0 burunda, 1 önde
+        fun ex(t: Float): Float { val m = 1 - t; return m * m * w * 0.86f + 2 * m * t * w * 0.9f + t * t * w * 0.97f }
+        fun ey(t: Float): Float { val m = 1 - t; return m * m * (hz + 2f) + 2 * m * t * (hz + hy(0.07f)) + t * t * waterBottom }
+        bkEdge.moveTo(ex(0f), ey(0f)); for (i in 1..20) bkEdge.lineTo(ex(i / 20f), ey(i / 20f))
+        // Arkadan öne büyüyen kızıl tuğla sıraları (DUMBO), aralarında ağaçlar
+        for (row in 0..5) {
+            val t = 0.07f + row * 0.105f; val z = 0.35f + t * 1.5f; var x = ex(t) + md * 0.008f; val by = ey(t) + hy(0.002f)
+            val r = if (row < 3) bkBack else bkRows
+            while (x < w + md * 0.02f) {
+                val bw = md * (0.030f + rnd.nextFloat() * 0.014f) * z; val bh = bw * (0.85f + rnd.nextFloat() * 0.55f)
+                if (rnd.nextFloat() < 0.24f) { bkTrees.clump(x + bw * 0.4f, by, bw * 0.42f, rnd); x += bw * 0.85f; continue }
+                r.add(x, by, bw, bh, 0f, 3, (bh / (bw * 0.36f)).toInt().coerceIn(2, 5), rnd, bw * 0.018f)
+                if (rnd.nextFloat() < 0.3f && row < 4) { val s = bw * 0.24f; val tx = x + bw * 0.2f; val tp = by - bh; waterTowersB.addRect(tx, tp - s * 1.5f, tx + s, tp - s * 0.4f, Path.Direction.CW); CityShapes.addTriangle(waterTowersB, tx - s * 0.1f, tp - s * 1.5f, tx + s / 2, tp - s * 2.1f, tx + s * 1.1f, tp - s * 1.5f); waterTowersB.addRect(tx + s * 0.1f, tp - s * 0.45f, tx + s * 0.25f, tp, Path.Direction.CW); waterTowersB.addRect(tx + s * 0.75f, tp - s * 0.45f, tx + s * 0.9f, tp, Path.Direction.CW) }
+                x += bw + md * 0.003f
+            }
         }
+        var q = 0.10f; while (q < 0.98f) { bkTrees.clump(ex(q) + md * (0.010f + 0.012f * q), ey(q) + md * 0.001f, md * (0.007f + 0.016f * q), rnd); q += 0.055f + 0.02f * q }
     }
 
     // ---------------- Çizim ----------------
@@ -319,21 +354,27 @@ class NewYorkScene : CityScene() {
             fill.color = withAlpha(TORCH, lit * 0.25f)
             canvas.drawCircle(torchX, torchY, minDim * 0.012f, fill)
         }
-        fill.color = pal.shade(BACK, 0.38f); canvas.drawPath(backA, fill)
-        fill.color = pal.shade(BACK_B, 0.38f); canvas.drawPath(backB, fill)
+        drawCityGlow(c)
+        farTowers.draw(c, 0.50f, 0.26f)
         fill.color = lerpColor(pal.shade(EMPIRE, 0.32f), FLOOD, lit * 0.3f); canvas.drawPath(empire, fill)
         fill.color = pal.shade(CHRYSLER, 0.32f); canvas.drawPath(chrysler, fill)
         fill.color = lerpColor(pal.shade(CHROME, 0.3f), CROWN_LIT, lit * 0.8f); canvas.drawPath(chryslerCrown, fill)
-        backWindows.draw(c, withAlpha(pal.shade(GLASS, 0.38f), 0.25f))
+        fill.color = lerpColor(pal.shade(0xFFA8B2BE.toInt(), 0.3f), 0xFFFFFFFF.toInt(), lit * 0.8f); canvas.drawPath(crownLines, fill)
+        fill.color = withAlpha(pal.shade(0xFF6E675C.toInt(), 0.30f), 0.38f * (1f - lit * 0.6f)); canvas.drawPath(ribs, fill)
+        backWindows.draw(c, withAlpha(pal.shade(GLASS, 0.38f), 0f))
+        midTowers.draw(c, 0.35f, 0.36f)
         fill.color = pal.shade(LAND, 0.3f); canvas.drawPath(land, fill)
-        fill.color = pal.shade(FRONT, 0.24f); canvas.drawPath(frontA, fill)
-        fill.color = pal.shade(FRONT_B, 0.24f); canvas.drawPath(frontB, fill)
         fill.color = pal.shade(WATER_TOWER, 0.24f); canvas.drawPath(waterTowers, fill)
         fill.color = pal.shade(STONE, 0.24f); canvas.drawPath(woolworth, fill)
         fill.color = pal.shade(WTC, 0.2f); canvas.drawPath(wtc, fill)
         fill.color = pal.shade(WTC_LIGHT, 0.2f); canvas.drawPath(wtcFacet, fill)
         fill.color = pal.shade(WTC, 0.2f); canvas.drawPath(wtcSpire, fill)
         windows.draw(c, withAlpha(pal.shade(GLASS, 0.24f), 0.3f))
+        fill.color = CityDetail.shade(c, 0.85f); canvas.drawPath(monShade, fill)
+        nearTowers.draw(c, 0.24f, 0.50f)
+        fill.color = pal.shade(0xFFB9B2A2.toInt(), 0.24f); canvas.drawPath(quayStone, fill)
+        shoreTrees.draw(c, 0.23f)
+        fill.color = pal.shade(0xFF7E8C98.toInt(), 0.20f); canvas.drawPath(piers, fill)
         c.fog(0)
     }
 
@@ -341,6 +382,13 @@ class NewYorkScene : CityScene() {
         val canvas = c.canvas
         val fill = c.fill
         val lit = c.nightLit
+        val q = surprise.p; val d = surprise.dir; val md = minDim
+        when (surprise.id) {
+            BLIMP -> blimp.draw(c, width * (if (d > 0) -0.2f + 1.4f * q else 1.2f - 1.4f * q), skyTopY + (mountainTopY - skyTopY) * 0.35f + md * 0.05f, md * 0.27f, d, "MERHABA")
+            HELI -> heli.draw(c, width * (if (d > 0) -0.12f + 1.24f * q else 1.12f - 1.24f * q), horizonY - hy(0.21f) - md * 0.10f * sin(q * 3.1416f), md * 0.075f, d)
+            FLOCK -> drawFlock(c)
+            FIREWORKS -> drawFireworks(c, 0.10f, 0.78f)
+        }
         gulls.draw(c, minDim)
         // Empire State tepesi gece renk değiştirir (c.t)
         val topCol = lerpColor(EMPIRE_A, EMPIRE_B, 0.5f + 0.5f * sin(c.t * 0.25f))
@@ -371,13 +419,9 @@ class NewYorkScene : CityScene() {
 
         boat.draw(c, 0.12f)
 
-        fill.color = pal.shade(BROOKLYN, 0.12f); canvas.drawPath(brooklyn, fill)
-        fill.color = pal.shade(BRICK, 0.12f); canvas.drawPath(warehouses, fill)
-        if (c.frost > 0f) {
-            fill.color = withAlpha(c.frostColor, c.frost * 0.3f)
-            canvas.drawPath(warehouses, fill)
-        }
-        brooklynWindows.draw(c, pal.shade(WINDOW_DARK, 0.12f))
+        // Hareketsiz kıyı masaüstünde önbelleğe alınır
+        val fc = c.frontCache
+        if (fc != null && c.blend.fog < 0.01f) fc.draw(c, width.toInt(), height.toInt(), "ny:${c.cacheKey}:${(c.blend.overcast * 50).toInt()}") { drawBrooklyn(c) } else drawBrooklyn(c)
 
         // Brooklyn Köprüsü
         val wire = lerpColor(pal.shade(CABLE, 0.12f), NECKLACE_LIT, lit * 0.3f)
@@ -390,6 +434,8 @@ class NewYorkScene : CityScene() {
         fill.color = pal.shade(DECK, 0.12f); canvas.drawPath(deck, fill)
         fill.color = lerpColor(pal.shade(BRIDGE_STONE, 0.12f), FLOOD, lit * 0.5f)
         canvas.drawPath(towers, fill)
+        fill.color = withAlpha(pal.shade(0xFF6E624F.toInt(), 0.10f), 0.28f); canvas.drawPath(courses, fill)
+        fill.color = CityDetail.shade(c, 1f); canvas.drawPath(towerShade, fill)
         if (lit > 0.02f) {
             // Kablo boyunca "inci kolye" ışıkları
             for (k in 0 until NECKLACE) {
@@ -402,15 +448,36 @@ class NewYorkScene : CityScene() {
         }
     }
 
+    private fun drawBrooklyn(c: SceneContext) {
+        val canvas = c.canvas; val pal = c.pal; val fill = c.fill
+        fill.color = pal.shade(BROOKLYN, 0.12f); canvas.drawPath(brooklyn, fill)
+        if (c.frost > 0f) { fill.color = withAlpha(c.frostColor, c.frost * 0.4f); canvas.drawPath(brooklyn, fill) }
+        c.stroke.color = pal.shade(0xFF8E897C.toInt(), 0.10f); c.stroke.strokeWidth = minDim * 0.006f; canvas.drawPath(bkEdge, c.stroke)
+        bkBack.draw(c, 0.17f, 0.6f)
+        bkRows.draw(c, 0.11f, 0.7f)
+        fill.color = pal.shade(WATER_TOWER, 0.14f); canvas.drawPath(waterTowersB, fill)
+        bkTrees.draw(c, 0.12f)
+    }
+
+    override fun drawFront(c: SceneContext) {
+        c.fog(2)
+        promenade.draw(c, groundColor, metalColor)
+        props.draw(c)
+        trees.draw(c, FRONT_TREES, 0f)
+    }
+
     private companion object {
+        const val BLIMP = 0; const val HELI = 1; const val FLOCK = 2; const val FIREWORKS = 3
+        val FAR_TONES = intArrayOf(0xFF93A0B0.toInt(), 0xFFA6A79F.toInt(), 0xFF8594A8.toInt(), 0xFFB2A99B.toInt())
+        val MID_TONES = intArrayOf(0xFF8292A4.toInt(), 0xFFC2B49C.toInt(), 0xFFA98771.toInt(), 0xFF93A6B6.toInt(), 0xFFD3C8B2.toInt())
+        val NEAR_TONES = intArrayOf(0xFFB0705A.toInt(), 0xFFD8CBB2.toInt(), 0xFF7E90A2.toInt(), 0xFFC4A888.toInt(), 0xFF9AAAB6.toInt(), 0xFFE2DACA.toInt())
+        val BRICK_TONES = intArrayOf(0xFFA85C44.toInt(), 0xFF964E3C.toInt(), 0xFFBC7455.toInt(), 0xFFC9A27E.toInt())
+        val ROOF_FLAT = 0xFF6D747C.toInt(); val ROOF_BRICK = 0xFF6D5A52.toInt()
         const val HANGERS = 40
         const val STAYS = 24
         const val NECKLACE = 24
 
         val BACK = 0xFF8F98A6.toInt()
-        val BACK_B = 0xFFA79F93.toInt()
-        val FRONT = 0xFF7D8796.toInt()
-        val FRONT_B = 0xFF9A8E80.toInt()
         val LAND = 0xFF6D7468.toInt()
         val STONE = 0xFFC9BBA2.toInt()
         val EMPIRE = 0xFFC8BEA8.toInt()
@@ -430,13 +497,11 @@ class NewYorkScene : CityScene() {
         val DECK = 0xFF55595F.toInt()
         val NECKLACE_LIT = 0xFFFFF4DA.toInt()
         val BROOKLYN = 0xFF66705E.toInt()
-        val BRICK = 0xFF9A5A44.toInt()
         val TAXI_YELLOW = 0xFFF2C230.toInt()
         val TAXI_CABIN = 0xFFF7DB6A.toInt()
         val TAXI_DARK = 0xFF2A2A2E.toInt()
-        val QUAY = 0xFF5E5A56.toInt()
+        val QUAY = 0xFF847C72.toInt()
         val METAL = 0xFF2E3238.toInt()
-        val WINDOW_DARK = 0xFF3A4450.toInt()
         val FLOOD = 0xFFF0D2A0.toInt()
     }
 }

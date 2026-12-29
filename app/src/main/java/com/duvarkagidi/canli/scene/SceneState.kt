@@ -36,6 +36,9 @@ class SceneState {
     /** İthaf yazısı piksel boyutu; 0 = SceneRenderer varsayılanı */
     @Volatile var dedicationTextSizePx = 0f
 
+    /** Test ekranındaki "Sürpriz göster" düğmesi bunu artırır; renderer sıradaki sürprizi başlatır */
+    @Volatile var surpriseRequests = 0
+
     fun currentTimeMs(): Long =
         if (timeOverrideMs >= 0) timeOverrideMs else System.currentTimeMillis()
 }

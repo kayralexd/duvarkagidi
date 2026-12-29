@@ -1,5 +1,6 @@
 package com.duvarkagidi.canli.scene
 
+import com.duvarkagidi.canli.scene.effects.Surprise
 import java.util.Random
 
 /**
@@ -46,6 +47,9 @@ abstract class Scenery {
 
     /** Su rengi çarpanı (ör. Boğaz için daha mavi-yeşil) */
     open val waterTint: Int = 0xFFFFFFFF.toInt()
+
+    /** Sahnenin ara sıra çıkan sürprizleri (varsa) */
+    open val surprise: Surprise? = null
 
     var starCount = 0; private set
     val starX = FloatArray(MAX_STARS)

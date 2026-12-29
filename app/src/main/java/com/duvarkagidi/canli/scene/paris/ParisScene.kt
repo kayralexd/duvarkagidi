@@ -7,6 +7,12 @@ import com.duvarkagidi.canli.scene.SceneContext
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.lerpColor
 import com.duvarkagidi.canli.scene.SkyPalette.Companion.withAlpha
 import com.duvarkagidi.canli.scene.city.Boat
+import com.duvarkagidi.canli.scene.city.CityDetail
+import com.duvarkagidi.canli.scene.city.Grove
+import com.duvarkagidi.canli.scene.city.HouseRow
+import com.duvarkagidi.canli.scene.effects.Fireworks
+import com.duvarkagidi.canli.scene.effects.HotAirBalloon
+import com.duvarkagidi.canli.scene.effects.Surprise
 import com.duvarkagidi.canli.scene.city.CityScene
 import com.duvarkagidi.canli.scene.city.CityShapes
 import java.util.Random
@@ -34,12 +40,23 @@ class ParisScene : CityScene() {
     private val glass = Path()
     override val boat = Boat(arrayOf(hull, stripe, roof, glass), intArrayOf(HULL, WHITE, WHITE, GLASS), 3)
 
+    override val surprise = Surprise(floatArrayOf(55f, 18f, Fireworks.DURATION), intArrayOf(Surprise.DAY, Surprise.DAY, Surprise.NIGHT), 1889L)
+    private val balloon = HotAirBalloon(0xFFE9E2D2.toInt(), 0xFFC8443A.toInt())
+    private val props = ParisProps()
+
+    private val farRow = HouseRow(PARIS_TONES, ZINC)
+    private val nearRow = HouseRow(PARIS_TONES, ZINC_D)
+    private val quayTrees = Grove()
+    private val hillGrove = Grove()
+    private val quayStone = Path(); private val quayLine = Path()
+    private val monuments = Path(); private val monDark = Path(); private val dome = Path(); private val domeShade = Path(); private val monShade = Path()
+    private val eiffelShade = Path()
+    private val archRing = Path(); private val pierLight = Path(); private val pierShade = Path()
+
     private val land = Path()
     private val hill = Path()
     private val sacre = Path()
     private val walls = Path()
-    private val roofs = Path()
-    private val chimneys = Path()
 
     // Eiffel
     private val eiffel = Path()
@@ -81,11 +98,12 @@ class ParisScene : CityScene() {
             val x = ex + (i - (tn - 1) / 2f) * eH * 0.075f
             trees.add(x, bankY + hy(0.004f), md * (0.04f + rnd.nextFloat() * 0.015f), false, 1)
         }
-        trees.add(w * 0.02f, height, md * 0.3f, false, FRONT_TREES)
-        trees.add(w * 0.985f, height, md * 0.27f, false, FRONT_TREES)
+        trees.add(w * 0.02f, height * 0.99f, md * 0.38f, false, FRONT_TREES)
+        trees.add(w * 0.985f, height * 0.995f, md * 0.34f, false, FRONT_TREES)
+        props.build(w * (if (portrait) 0.24f else 0.215f), w * (if (portrait) 0.78f else 0.775f), waterBottom + (height - waterBottom) * (if (portrait) 0.32f else 0.46f), md)
 
         skyline.addPath(land); skyline.addPath(hill); skyline.addPath(sacre)
-        skyline.addPath(walls); skyline.addPath(roofs); skyline.addPath(eiffel)
+        skyline.addPath(walls); skyline.addPath(monuments); skyline.addPath(dome); skyline.addPath(eiffel)
 
         buildBridge()
         boat.place(this, hz + (waterBottom - hz) * 0.74f, md * 0.42f, 60f, 0.3f)
@@ -137,6 +155,13 @@ class ParisScene : CityScene() {
         holes.close()
         eiffel.reset()
         eiffel.op(outline, holes, Path.Op.DIFFERENCE)
+        // Sağ ayak ve gövdenin sağ yanı gölgede
+        val right = Path()
+        right.moveTo(ex + hw(0f) * 0.30f, eBase)
+        for (i in 1..n) { val f = fTop * i / n; right.lineTo(ex + hw(f) * 0.18f, yAt(f)) }
+        for (i in n downTo 0) { val f = fTop * i / n; right.lineTo(ex + hw(f), yAt(f)) }
+        right.close()
+        eiffelShade.reset(); eiffelShade.op(right, holes, Path.Op.DIFFERENCE)
 
         // Kafes: her iki yanda dış kenarla iç kenar arasında çaprazlar
         fun inner(f: Float): Float {
@@ -197,30 +222,52 @@ class ParisScene : CityScene() {
 
     /** Krem cepheli, mavi-gri mansart çatılı Haussmann blokları (Eiffel'in önü boş). */
     private fun buildBuildings(rnd: Random, bankY: Float) {
-        val w = width; val md = minDim
-        walls.reset(); roofs.reset(); chimneys.reset()
-        val gapL = ex - eH * 0.28f
-        val gapR = ex + eH * 0.28f
+        val w = width; val md = minDim; val cw = Path.Direction.CW
+        walls.reset(); farRow.reset(); nearRow.reset(); quayTrees.reset(); hillGrove.reset()
+        monuments.reset(); monDark.reset(); dome.reset(); domeShade.reset(); monShade.reset(); quayStone.reset(); quayLine.reset()
+        val gapL = ex - eH * 0.30f; val gapR = ex + eH * 0.30f
+        // Arka sıra: puslu damlar
         var x = -md * 0.02f
         while (x < w) {
-            val bw = md * (0.05f + rnd.nextFloat() * 0.04f)
+            val bw = md * (0.035f + rnd.nextFloat() * 0.025f)
             if (x + bw > gapL && x < gapR) { x = gapR; continue }
-            val wallH = hy(0.026f + rnd.nextFloat() * 0.014f)
-            val roofH = hy(0.011f + rnd.nextFloat() * 0.004f)
-            val wt = bankY - wallH
-            walls.addRect(x, wt, x + bw, bankY + 1f, Path.Direction.CW)
-            val inset = bw * 0.07f
-            roofs.moveTo(x, wt); roofs.lineTo(x + inset, wt - roofH)
-            roofs.lineTo(x + bw - inset, wt - roofH); roofs.lineTo(x + bw, wt); roofs.close()
-            // Bacalar
-            var cx = x + bw * 0.15f
-            while (cx < x + bw * 0.85f) {
-                if (rnd.nextFloat() < 0.6f) chimneys.addRect(cx, wt - roofH - md * 0.006f, cx + md * 0.005f, wt - roofH + 1f, Path.Direction.CW)
-                cx += bw * 0.22f
-            }
-            windows.addGrid(x, wt + hy(0.003f), x + bw, bankY - hy(0.004f), md * 0.009f, hy(0.0075f), rnd, 0.6f)
-            x += bw + md * 0.002f
+            val hh = hy(0.036f + rnd.nextFloat() * 0.012f)
+            farRow.add(x, bankY, bw, hh, hy(0.010f), 5, 3, rnd, inset = 0.10f)
+            walls.addRect(x, bankY - hh, x + bw, bankY + 1f, cw); x += bw
         }
+        // Ön sıra: balkonlu, mansart çatılı Haussmann blokları
+        x = -md * 0.03f
+        while (x < w) {
+            val bw = md * (0.058f + rnd.nextFloat() * 0.030f)
+            if (x + bw > gapL && x < gapR) { x = gapR; continue }
+            val cols = (bw / (md * 0.0098f)).toInt().coerceIn(4, 9); val hh = hy(0.027f + rnd.nextFloat() * 0.007f)
+            nearRow.add(x, bankY, bw * 0.985f, hh, hy(0.0125f), cols, 4, rnd, hy(0.0011f), inset = 0.055f, dormers = (cols + 1) / 2)
+            x += bw
+        }
+        // Notre-Dame
+        val nx = w * (if (portrait) 0.625f else 0.545f); val u = md * 0.0165f
+        monuments.addRect(nx - u * 1.7f, bankY - u * 2.6f, nx + u * 1.7f, bankY, cw)
+        for (q in floatArrayOf(-1f, 1f)) { val tx = nx + q * u * 1.12f
+            monuments.addRect(tx - u * 0.58f, bankY - u * 4.4f, tx + u * 0.58f, bankY - u * 2.5f, cw)
+            for (o in floatArrayOf(-0.24f, 0.24f)) CityShapes.addPointedArch(monDark, tx + (o - 0.13f) * u, tx + (o + 0.13f) * u, bankY - u * 4.0f, bankY - u * 2.8f)
+            CityDetail.rectShade(monShade, tx - u * 0.58f, bankY - u * 4.4f, tx + u * 0.58f, bankY - u * 2.5f, 0.3f)
+            CityShapes.addPointedArch(monDark, tx - u * 0.28f, tx + u * 0.28f, bankY - u * 1.05f, bankY) }
+        CityShapes.addPointedArch(monDark, nx - u * 0.30f, nx + u * 0.30f, bankY - u * 1.15f, bankY); monDark.addCircle(nx, bankY - u * 1.85f, u * 0.42f, cw)
+        CityShapes.addTriangle(monuments, nx - u * 0.14f, bankY - u * 2.5f, nx, bankY - u * 5.6f, nx + u * 0.14f, bankY - u * 2.5f)
+        // Invalides'in altın kubbesi
+        val ix = w * (if (portrait) 0.10f else 0.115f); val v = md * 0.018f
+        monuments.addRect(ix - v * 1.35f, bankY - v * 2.4f, ix + v * 1.35f, bankY, cw); monuments.addRect(ix - v * 0.92f, bankY - v * 3.5f, ix + v * 0.92f, bankY - v * 2.3f, cw)
+        for (q in -2..2) monDark.addRect(ix + q * v * 0.34f - v * 0.07f, bankY - v * 3.25f, ix + q * v * 0.34f + v * 0.07f, bankY - v * 2.65f, cw)
+        CityShapes.addHalfEllipse(dome, ix, bankY - v * 3.45f, v * 0.90f, v * 1.25f); dome.addRect(ix - v * 0.16f, bankY - v * 5.2f, ix + v * 0.16f, bankY - v * 4.6f, cw)
+        CityShapes.addTriangle(dome, ix - v * 0.16f, bankY - v * 5.2f, ix, bankY - v * 6.2f, ix + v * 0.16f, bankY - v * 5.2f)
+        CityDetail.domeShade(domeShade, ix, bankY - v * 3.45f, v * 0.90f, v * 1.25f); CityDetail.rectShade(monShade, ix - v * 0.92f, bankY - v * 3.5f, ix + v * 0.92f, bankY - v * 2.4f, 0.3f)
+        // Montmartre'ın yeşilliği
+        val hcx = w * (if (portrait) 0.80f else 0.78f); val hrx = w * (if (portrait) 0.26f else 0.18f); val hry = hy(0.065f)
+        for (i in 0 until 44) { val q = -0.95f + 1.9f * rnd.nextFloat(); val top = bankY - hry * sqrt(1f - q * q); hillGrove.clump(hcx + q * hrx, top + (bankY - top) * rnd.nextFloat() * 0.6f + md * 0.006f, md * (0.008f + rnd.nextFloat() * 0.005f), rnd) }
+        // Rıhtım duvarı ve kenarındaki ağaç sırası
+        quayStone.addRect(-2f, bankY - hy(0.002f), w + 2f, horizonY + 1f, cw)
+        quayLine.addRect(-2f, bankY + hy(0.004f), w + 2f, bankY + hy(0.0052f), cw)
+        x = md * 0.01f; while (x < w) { if (rnd.nextFloat() < 0.86f) quayTrees.clump(x, bankY + hy(0.001f), md * (0.0095f + rnd.nextFloat() * 0.003f), rnd); x += md * 0.0235f }
     }
 
     /** Beş kemerli taş köprü; kemerlerin ayakları suda. */
@@ -235,9 +282,17 @@ class ParisScene : CityScene() {
         val body = Path()
         body.addRect(-ov, deckTop, w + ov, waterLineY, Path.Direction.CW)
         val arches = Path()
+        archRing.reset(); pierLight.reset(); pierShade.reset()
         for (i in 0 until n) {
             val cx = -ov + pier + aw / 2 + i * (aw + pier)
             CityShapes.addHalfEllipse(arches, cx, waterLineY + 1f, aw / 2, (waterLineY - deckTop) * 0.7f)
+            CityShapes.addHalfEllipse(archRing, cx, waterLineY, aw / 2 + md * 0.002f, (waterLineY - deckTop) * 0.7f + md * 0.002f)
+        }
+        // Ayaklarda yuvarlak mahmuzlar: solu aydınlık, sağı gölgeli
+        for (i in 0..n) {
+            val px = -ov + pier / 2 + i * (aw + pier); val hw = pier * 0.36f; val pt = deckTop + (waterLineY - deckTop) * 0.30f
+            pierLight.addRect(px - hw, pt, px + hw, waterLineY + md * 0.004f, Path.Direction.CW); CityShapes.addHalfEllipse(pierLight, px, pt + 1f, hw, hw * 0.7f)
+            pierShade.addRect(px + hw * 0.25f, pt - hw * 0.4f, px + hw, waterLineY + md * 0.004f, Path.Direction.CW)
         }
         bridge.reset()
         bridge.op(body, arches, Path.Op.DIFFERENCE)
@@ -263,22 +318,32 @@ class ParisScene : CityScene() {
         val pal = c.pal
         val fill = c.fill
         val lit = c.nightLit
+        drawCityGlow(c)
         fill.color = pal.shade(HILL, 0.36f); canvas.drawPath(hill, fill)
+        hillGrove.draw(c, 0.36f)
         fill.color = lerpColor(pal.shade(SACRE, 0.34f), FLOOD_WHITE, lit * 0.6f); canvas.drawPath(sacre, fill)
         drawEiffelBody(c)
-        fill.color = pal.shade(LAND, 0.3f); canvas.drawPath(land, fill)
-        fill.color = pal.shade(WALL, 0.28f); canvas.drawPath(walls, fill)
-        fill.color = pal.shade(ZINC, 0.28f); canvas.drawPath(roofs, fill)
-        if (c.frost > 0f) {
-            fill.color = withAlpha(c.frostColor, c.frost * 0.5f); canvas.drawPath(roofs, fill)
-        }
-        fill.color = pal.shade(CHIMNEY, 0.28f); canvas.drawPath(chimneys, fill)
-        windows.draw(c, withAlpha(pal.shade(WINDOW_DARK, 0.28f), 0.35f))
+        farRow.draw(c, 0.40f, 0.35f)
+        fill.color = lerpColor(pal.shade(WALL, 0.27f), FLOOD_WARM, lit * 0.60f); canvas.drawPath(monuments, fill)
+        fill.color = lerpColor(pal.shade(WINDOW_DARK, 0.30f), FLOOD_WHITE, lit * 0.35f); canvas.drawPath(monDark, fill)
+        fill.color = CityDetail.shade(c, 0.8f); canvas.drawPath(monShade, fill)
+        fill.color = lerpColor(pal.shade(GOLD, 0.16f), GOLD_LIGHT, lit * 0.7f); canvas.drawPath(dome, fill)
+        fill.color = CityDetail.shade(c, 0.9f); canvas.drawPath(domeShade, fill)
+        nearRow.draw(c, 0.25f, 0.55f)
+        fill.color = pal.shade(STONE, 0.24f); canvas.drawPath(quayStone, fill)
+        fill.color = pal.shade(STONE_DARK, 0.24f); canvas.drawPath(quayLine, fill)
+        quayTrees.draw(c, 0.22f)
         c.fog(0)
     }
 
     override fun drawBackMoving1(c: SceneContext) {
         gulls.draw(c, minDim)
+        when (surprise.id) {
+            BALLOON -> { val q = surprise.p; val d = surprise.dir
+                balloon.draw(c, width * (if (d > 0) -0.10f + 1.2f * q else 1.10f - 1.2f * q), skyTopY + (horizonY - skyTopY) * (0.50f - 0.16f * sin(q * 3.1416f)) + minDim * 0.05f, minDim * 0.17f, 0.12f) }
+            FLOCK -> drawFlock(c)
+            FIREWORKS -> drawFireworks(c, 0.45f, 0.92f)
+        }
         trees.draw(c, 1, 0.28f)   // arka plan ağaçları (c.sway ile sallanır)
         drawEiffelBeacon(c)
     }
@@ -291,6 +356,7 @@ class ParisScene : CityScene() {
         c.stroke.color = lerpColor(c.pal.shade(IRON_DARK, 0.3f), GOLD_LIGHT, lit)
         c.stroke.strokeWidth = (minDim * 0.0012f).coerceAtLeast(1f)
         c.canvas.drawLines(lattice, 0, latticeCount * 4, c.stroke)
+        c.fill.color = CityDetail.shade(c, 0.9f * (1f - lit * 0.5f)); c.canvas.drawPath(eiffelShade, c.fill)
     }
 
     private fun drawEiffelBeacon(c: SceneContext) {
@@ -358,6 +424,9 @@ class ParisScene : CityScene() {
         val lit = c.nightLit
         fill.color = lerpColor(pal.shade(STONE, 0.12f), FLOOD_WARM, lit * 0.35f)
         canvas.drawPath(bridge, fill)
+        c.stroke.color = pal.shade(STONE_DARK, 0.10f); c.stroke.strokeWidth = minDim * 0.0045f; canvas.drawPath(archRing, c.stroke)
+        fill.color = lerpColor(pal.shade(STONE_L, 0.10f), FLOOD_WARM, lit * 0.35f); canvas.drawPath(pierLight, fill)
+        fill.color = CityDetail.shade(c, 1.1f); canvas.drawPath(pierShade, fill)
         fill.color = pal.shade(STONE_DARK, 0.12f)
         canvas.drawPath(parapet, fill)
         if (c.frost > 0f) {
@@ -375,7 +444,17 @@ class ParisScene : CityScene() {
         boat.draw(c, 0.1f)
     }
 
+    override fun drawFront(c: SceneContext) {
+        c.fog(2)
+        promenade.draw(c, groundColor, metalColor)
+        props.draw(c)
+        trees.draw(c, FRONT_TREES, 0f)
+    }
+
     private companion object {
+        const val BALLOON = 0; const val FLOCK = 1; const val FIREWORKS = 2
+        val PARIS_TONES = intArrayOf(0xFFEDE2CA.toInt(), 0xFFE6D6B6.toInt(), 0xFFF2EBDB.toInt(), 0xFFDDCDB0.toInt())
+        val ZINC_D = 0xFF6C7A8B.toInt(); val STONE_L = 0xFFE9DFC8.toInt()
         const val LATTICE_STEPS = 24
         const val SPARKS = 90
         const val LAMPS = 6
@@ -390,7 +469,6 @@ class ParisScene : CityScene() {
         val SACRE = 0xFFF3EFE6.toInt()
         val WALL = 0xFFE6D9BE.toInt()
         val ZINC = 0xFF7D8A99.toInt()
-        val CHIMNEY = 0xFFB0705A.toInt()
         val WINDOW_DARK = 0xFF46505C.toInt()
         val IRON = 0xFF7A6252.toInt()
         val IRON_DARK = 0xFF5A463A.toInt()
