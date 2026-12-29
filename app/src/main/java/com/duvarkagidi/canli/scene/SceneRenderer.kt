@@ -42,8 +42,8 @@ import kotlin.math.sin
 class SceneRenderer(private val state: SceneState) {
 
     /**
-     * Statik arka plan katmanı önbelleği (masaüstüne özgü uygulama enjekte eder).
-     * Null = önbelleksiz çizim (Android ve varsayılan).
+     * Statik katman önbelleği; platform kendi uygulamasını verir (masaüstünde DesktopBackCache,
+     * Android duvar kâğıdında BitmapCache). Null = önbelleksiz çizim.
      */
     interface BackCache {
         fun draw(ctx: SceneContext, w: Int, h: Int, key: String, drawFn: () -> Unit)
@@ -51,6 +51,8 @@ class SceneRenderer(private val state: SceneState) {
     }
     var backCache: BackCache? = null
     var frontCache: BackCache? = null
+    /** Sudaki yansımanın hareketsiz kısmı (su şeritleri bunu kaydırarak basar) */
+    var reflectionCache: BackCache? = null
 
     private val astro = SunCalc()
     private val pal = SkyPalette()
@@ -134,7 +136,7 @@ class SceneRenderer(private val state: SceneState) {
         fogLayer.build(sc)
         precip.build(sc)
         lastSky0 = 0; lastSky1 = 0; lastSky2 = 0
-        backCache?.invalidate()
+        backCache?.invalidate(); frontCache?.invalidate(); reflectionCache?.invalidate()
         ready = true
     }
 
@@ -406,6 +408,8 @@ class SceneRenderer(private val state: SceneState) {
         // Yansımalar: yatay şeritler halinde hafifçe kayarak dalgalanır
         val amp = sc.minDim * (0.0018f + blend.wind * 0.00012f + blend.rain * 0.003f)
         val stripH = (bottom - top) / STRIPS
+        val rc = if (sc.splitReflection && blend.fog < 0.01f) reflectionCache else null
+        val reflectionKey = if (rc != null) "yansima:${ctx.cacheKey}" else ""
         for (k in 0 until STRIPS) {
             val y0 = top + k * stripH
             val depth = (k + 0.5f) / STRIPS
@@ -413,7 +417,10 @@ class SceneRenderer(private val state: SceneState) {
             canvas.save()
             canvas.clipRect(0f, y0, w, y0 + stripH + 1f)
             canvas.translate(dx, 0f)
-            sc.drawReflection(ctx)
+            if (rc != null) {
+                rc.draw(ctx, w.toInt(), sc.height.toInt(), reflectionKey) { sc.drawReflectionStatic(ctx) }
+                sc.drawReflectionMoving(ctx)
+            } else sc.drawReflection(ctx)
             canvas.restore()
         }
 

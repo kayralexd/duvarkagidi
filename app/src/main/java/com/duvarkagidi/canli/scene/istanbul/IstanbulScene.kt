@@ -422,10 +422,11 @@ class IstanbulScene : CityScene() {
         ship.update(c)
     }
 
+    override fun drawReflectionMoving(c: SceneContext) { ship.drawReflection(c); super.drawReflectionMoving(c) }
+
     override fun drawExtraReflection(c: SceneContext) {
         val canvas = c.canvas
         bridge.drawReflection(c)
-        ship.drawReflection(c)
         canvas.save()
         canvas.scale(1f, -1f, 0f, kizBase)
         c.fill.color = withAlpha(kizStoneColor(c), 0.4f)

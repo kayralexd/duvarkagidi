@@ -77,7 +77,9 @@ abstract class CityScene : Scenery() {
 
     protected open fun updateCity(c: SceneContext) {}
 
-    override fun drawReflection(c: SceneContext) {
+    override val splitReflection = true
+
+    override fun drawReflectionStatic(c: SceneContext) {
         val canvas = c.canvas
         canvas.save()
         canvas.scale(1f, -1f, 0f, horizonY)
@@ -87,8 +89,9 @@ abstract class CityScene : Scenery() {
         canvas.restore()
         if (c.nightLit > 0.02f) { streakPaint.alpha = (c.nightLit * 255).toInt(); canvas.drawPath(streaks, streakPaint) }
         drawExtraReflection(c)
-        boat.drawReflection(c, 0.15f)
     }
+
+    override fun drawReflectionMoving(c: SceneContext) { boat.drawReflection(c, 0.15f) }
 
     protected fun drawFireworks(c: SceneContext, l: Float = 0.18f, r: Float = 0.82f) {
         fireworks.draw(c, surprise.time, (surprise.r * 1000).toInt(), width * l, width * r, maxOf(skyTopY * 1.2f, mountainTopY * 0.45f), maxOf(skyTopY * 1.5f, mountainTopY * 1.02f), horizonY, minDim * 0.16f)
@@ -106,6 +109,7 @@ abstract class CityScene : Scenery() {
         c.canvas.drawRect(0f, horizonY - minDim * 0.26f, width, horizonY, glowPaint)
     }
 
+    /** Yansımanın şehre özgü, hareketsiz kısmı. */
     protected open fun drawExtraReflection(c: SceneContext) {}
 
     override fun drawFront(c: SceneContext) {

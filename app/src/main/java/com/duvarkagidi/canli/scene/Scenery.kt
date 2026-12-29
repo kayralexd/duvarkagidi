@@ -79,7 +79,12 @@ abstract class Scenery {
     open fun drawBack(c: SceneContext) { drawBackStatic1(c); drawBackMoving1(c) }
 
     /** Sudaki yansımalar. Ayna çevirmesini sahne kendisi yapar (kendi su çizgisine göre). */
-    abstract fun drawReflection(c: SceneContext)
+    open fun drawReflection(c: SceneContext) { drawReflectionStatic(c); drawReflectionMoving(c) }
+
+    /** true → yansımanın hareketsiz kısmı önbelleğe alınabilir (aşağıdaki iki metot kullanılır). */
+    open val splitReflection: Boolean = false
+    open fun drawReflectionStatic(c: SceneContext) {}
+    open fun drawReflectionMoving(c: SceneContext) {}
 
     /** Suyun üstünde duranlar (ada, tekne). */
     open fun drawOnWater(c: SceneContext) {}

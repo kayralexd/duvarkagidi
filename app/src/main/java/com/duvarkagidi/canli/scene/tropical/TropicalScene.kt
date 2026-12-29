@@ -28,7 +28,7 @@ import kotlin.math.sqrt
  * Çizimde nesne oluşturulmaz; deniz gradyanı yalnızca rengi değişince yenilenir.
  */
 class TropicalScene : Scenery() {
-    override val splitBack = true
+    // splitBack yok: uzaktaki adacık birkaç şekil, tam ekran resim basmaktan ucuz
 
     // ── Deniz ve kumsal ───────────────────────────────────────────────────────
     private val seaPaint = Paint()
@@ -263,23 +263,28 @@ class TropicalScene : Scenery() {
         val sx = 0f; val sy = -1f
         val cx = tx * 0.48f; val cy = minOf(-1f, ty) - 0.17f
         val n = 13
-        var px = sx; var py = sy
+        // Bütün yaprakçıklar tek dış çizgide: her karede çizilen kenar sayısı yarıdan aza iner
+        val qx = FloatArray(n + 1); val qy = FloatArray(n + 1); val nx = FloatArray(n + 1); val ny = FloatArray(n + 1)
+        qx[0] = sx; qy[0] = sy
         for (i in 1..n) {
-            val t = i / n.toFloat()
-            val a = (1 - t) * (1 - t); val b = 2 * t * (1 - t); val d = t * t
-            val x = a * sx + b * cx + d * tx; val y = a * sy + b * cy + d * ty
-            var dx = x - px; var dy = y - py
+            val t = i / n.toFloat(); val a = (1 - t) * (1 - t); val b = 2 * t * (1 - t); val d = t * t
+            qx[i] = a * sx + b * cx + d * tx; qy[i] = a * sy + b * cy + d * ty
+            var dx = qx[i] - qx[i - 1]; var dy = qy[i] - qy[i - 1]
             val len = sqrt(dx * dx + dy * dy).coerceAtLeast(1e-5f); dx /= len; dy /= len
-            val l = 0.135f * sin(PI.toFloat() * (0.16f + 0.78f * t)) + 0.012f
-            for (s in intArrayOf(-1, 1)) {
-                // Uca doğru ve yerçekimiyle aşağı bakan yaprakçık
-                val ex = x + dx * l * 0.75f - dy * s * l * 0.62f
-                val ey = y + dy * l * 0.75f + dx * s * l * 0.62f + l * 0.30f
-                p.moveTo(px, py); p.lineTo(x, y); p.lineTo(ex, ey); p.close()
-            }
-            p.moveTo(px, py - 0.006f); p.lineTo(x, y - 0.004f); p.lineTo(x, y + 0.004f); p.lineTo(px, py + 0.006f); p.close()
-            px = x; py = y
+            nx[i] = dx; ny[i] = dy
         }
+        nx[0] = nx[1]; ny[0] = ny[1]
+        val spine = 0.0045f
+        fun side(i: Int, s: Int) = p.lineTo(qx[i] - ny[i] * s * spine, qy[i] + nx[i] * s * spine)
+        // Uca doğru ve yerçekimiyle aşağı bakan yaprakçık ucu
+        fun tip(i: Int, s: Int) {
+            val l = 0.135f * sin(PI.toFloat() * (0.16f + 0.78f * i / n)) + 0.012f
+            p.lineTo(qx[i] + nx[i] * l * 0.75f - ny[i] * s * l * 0.62f, qy[i] + ny[i] * l * 0.75f + nx[i] * s * l * 0.62f + l * 0.30f)
+        }
+        p.moveTo(sx, sy)
+        for (i in 1..n) { side(i - 1, -1); tip(i, -1); side(i, -1) }
+        for (i in n downTo 1) { side(i, 1); tip(i, 1); side(i - 1, 1) }
+        p.close()
     }
 
     private fun buildBungalow() {

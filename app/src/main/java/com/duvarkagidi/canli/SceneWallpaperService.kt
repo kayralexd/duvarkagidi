@@ -1,5 +1,6 @@
 package com.duvarkagidi.canli
 
+import android.app.ActivityManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -22,6 +23,7 @@ import com.duvarkagidi.canli.settings.WeatherUpdater
  * Canlı duvar kâğıdı servisi. Çizim döngüsünü yönetir:
  * yalnızca ekran görünürken çizer; kare hızı ayardan gelir (30/20/12),
  * pil tasarrufu modunda en fazla 12 kare/sn'ye iner.
+ * Hareketsiz katmanlar BitmapCache ile saklanır, her karede yeniden çizilmez.
  */
 class SceneWallpaperService : WallpaperService() {
 
@@ -30,6 +32,7 @@ class SceneWallpaperService : WallpaperService() {
     inner class SceneEngine : Engine() {
         private val state = SceneState()
         private val renderer = SceneRenderer(state)
+        private val lowRam = getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
         private val appPrefs = AppSettings.prefs(this@SceneWallpaperService)
         private val testPrefs = TestSettings.prefs(this@SceneWallpaperService)
         // Şehir, hava verisi ya da test ayarı değişince anında uygula (güçlü referans gerekli)
@@ -57,8 +60,12 @@ class SceneWallpaperService : WallpaperService() {
         }
         private val thread = HandlerThread("SceneRender").apply { start() }
         private val handler = Handler(thread.looper)
-        private var visible = false
-        private var surfaceReady = false
+        @Volatile private var visible = false
+        @Volatile private var surfaceReady = false
+        // Uzun süre görünmezken saklanan resimlerin belleğini geri ver
+        private val freeCaches = Runnable {
+            renderer.backCache?.invalidate(); renderer.frontCache?.invalidate(); renderer.reflectionCache?.invalidate()
+        }
 
         private val frameRunnable = object : Runnable {
             override fun run() {
@@ -77,12 +84,19 @@ class SceneWallpaperService : WallpaperService() {
             appPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
             testPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
             updateFrameTime()
+            if (!lowRam) {
+                renderer.backCache = BitmapCache()
+                renderer.frontCache = BitmapCache()
+                renderer.reflectionCache = BitmapCache(smooth = true)
+            }
             registerReceiver(powerReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED))
         }
 
         override fun onVisibilityChanged(visible: Boolean) {
             this.visible = visible
             handler.removeCallbacks(weatherCheck)
+            handler.removeCallbacks(freeCaches)
+            if (!visible) handler.postDelayed(freeCaches, FREE_AFTER_MS)
             if (visible) {
                 handler.post(weatherCheck)
                 startLoop()
@@ -117,6 +131,7 @@ class SceneWallpaperService : WallpaperService() {
             testPrefs.unregisterOnSharedPreferenceChangeListener(prefsListener)
             try { unregisterReceiver(powerReceiver) } catch (_: Exception) {}
             handler.removeCallbacks(weatherCheck)
+            handler.removeCallbacks(freeCaches)
             stopLoop()
             thread.quitSafely()
         }
@@ -151,5 +166,6 @@ class SceneWallpaperService : WallpaperService() {
 
     companion object {
         private const val POWER_SAVE_FPS = 12
+        private const val FREE_AFTER_MS = 120_000L
     }
 }

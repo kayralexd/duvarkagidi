@@ -426,7 +426,9 @@ class NatureScene : Scenery() {
         }
     }
 
-    override fun drawReflection(c: SceneContext) {
+    override val splitReflection = true
+
+    override fun drawReflectionStatic(c: SceneContext) {
         val canvas = c.canvas
         canvas.save()
         canvas.scale(1f, -1f, 0f, horizonY)
@@ -438,7 +440,10 @@ class NatureScene : Scenery() {
         c.fill.color = withAlpha(c.pal.shade(HILL, 0.12f), 0.60f)
         canvas.drawPath(hills, c.fill)
         canvas.restore()
-        if (surprise.id == AURORA) { c.fill.color = withAlpha(0xFF4FE3A0.toInt(), 0.012f * surprise.fade(0.18f)); canvas.drawRect(0f, horizonY, width, waterBottom, c.fill) }
+    }
+
+    override fun drawReflectionMoving(c: SceneContext) {
+        if (surprise.id == AURORA) { c.fill.color = withAlpha(0xFF4FE3A0.toInt(), 0.012f * surprise.fade(0.18f)); c.canvas.drawRect(0f, horizonY, width, waterBottom, c.fill) }
     }
 
     override fun drawFront(c: SceneContext) {
