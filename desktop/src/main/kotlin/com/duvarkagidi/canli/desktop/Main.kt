@@ -275,35 +275,39 @@ private fun pauseTest() {
 }
 
 /**
- * --toggle-test: Canlı modu 10 kez aç/kapat, her döngüde 300ms bekler.
+ * --toggle-test: Canlı modu 30 kez aç/kapat.
+ * Aralık sırayla 300ms, 50ms, 0ms döngüsüyle değişir.
  * Çökme olmazsa exit 0.
  */
 private fun toggleTest() {
-    println("[toggle-test] Başlıyor… 10 döngü")
+    println("[toggle-test] Başlıyor… 30 döngü")
     SwingUtilities.invokeLater {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) } catch (_: Exception) {}
         val state = SceneState()
         DesktopSettings.applyTo(state)
         state.sceneId = SceneId.ISTANBUL
         var cycle = 0
+        val delays = intArrayOf(300, 50, 0)
         fun step() {
-            if (cycle >= 20) {
-                println("[toggle-test] OK: 10 döngü tamamlandı, çökme yok")
+            if (cycle >= 60) {
+                println("[toggle-test] OK: 30 döngü tamamlandı, çökme yok")
                 MacLiveWallpaper.stop()
                 MacLiveWallpaper.stopMonitor()
                 kotlin.system.exitProcess(0)
             }
             if (cycle % 2 == 0) {
-                println("[toggle-test] Aç ${cycle / 2 + 1}/10")
+                println("[toggle-test] Aç ${cycle / 2 + 1}/30")
                 MacLiveWallpaper.startMonitor()
                 MacLiveWallpaper.start(state, 30)
             } else {
-                println("[toggle-test] Kapat ${cycle / 2 + 1}/10")
+                println("[toggle-test] Kapat ${cycle / 2 + 1}/30")
                 MacLiveWallpaper.stop()
                 MacLiveWallpaper.stopMonitor()
             }
+            val delay = delays[cycle % 3]
             cycle++
-            javax.swing.Timer(300, null).apply { isRepeats = false; addActionListener { step() }; start() }
+            if (delay == 0) SwingUtilities.invokeLater { step() }
+            else javax.swing.Timer(delay, null).apply { isRepeats = false; addActionListener { step() }; start() }
         }
         step()
     }
@@ -762,6 +766,7 @@ class DesktopApp(private val startHidden: Boolean) {
 
     private fun applyFps() {
         frameTimer.delay = 1000 / DesktopSettings.fps.coerceIn(5, 60)
+        if (isMac && MacLiveWallpaper.isRunning) MacLiveWallpaper.setFps(DesktopSettings.fps)
     }
 
     private fun setupTray() {

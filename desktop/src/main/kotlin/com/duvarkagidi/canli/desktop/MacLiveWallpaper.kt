@@ -35,6 +35,7 @@ object MacLiveWallpaper {
 
     private val screenWins = mutableListOf<ScreenWin>()
     private val _frameCount = AtomicInteger(0)
+    private val winCounter = AtomicInteger(0)
 
     @Volatile var isRunning = false; private set
     @Volatile var lastLevel = Int.MIN_VALUE; private set
@@ -246,11 +247,16 @@ object MacLiveWallpaper {
         return isRunning
     }
 
-    fun stop() {
-        // nativeWin'leri synchronized blok içinde sıfırla; monitör thread erişimini önler
-        synchronized(screenWins) {
-            screenWins.forEach { sw -> synchronized(sw) { sw.nativeWin = null } }
+    /** Açık canlı arka plan pencerelerinin FPS'ini yeniden açmadan günceller (EDT'den çağrılmalı). */
+    fun setFps(fps: Int) {
+        val delay = 1000 / fps.coerceIn(5, 60)
+        synchronized(screenWins) { screenWins.toList() }.forEach { sw ->
+            sw.timer.delay = delay
+            sw.timer.initialDelay = delay
         }
+    }
+
+    fun stop() {
         val copy = synchronized(screenWins) { screenWins.toList().also { screenWins.clear() } }
         val doDispose = { copy.forEach { it.dispose() }; isRunning = false }
         if (SwingUtilities.isEventDispatchThread()) doDispose()
@@ -305,6 +311,7 @@ object MacLiveWallpaper {
             val utf8 = msgP(titleNS, sel("UTF8String")) ?: continue
             if (utf8.getString(0, "UTF-8") != title) continue
 
+            msgP(win, sel("retain"))  // ownership; dispose() release gönderir
             msgVL(win, sel("setLevel:"), desktopLevel.toLong())
             msgVI(win, sel("setIgnoresMouseEvents:"), 1)   // YES=1
             msgVL(win, sel("setCollectionBehavior:"), BEHAVIOR)
@@ -325,7 +332,7 @@ object MacLiveWallpaper {
         val state: SceneState,
         fps: Int
     ) {
-        val title = "CanliManzara-LiveWallpaper-$index"
+        val title = "CanliManzara-LiveWallpaper-$index-${winCounter.getAndIncrement()}"
         val frame = JFrame(title)
         val layer = SkiaLayer()
         val renderer = SceneRenderer(state).also { it.perfInterval = perfInterval }
@@ -337,6 +344,8 @@ object MacLiveWallpaper {
         private var lastNanoTime = 0L
         /** applyNSWindowConfig tamamlanınca set edilir; monitor thread synchronized blok içinde okur. */
         @Volatile var nativeWin: Pointer? = null
+        /** dispose() çağrıldıktan sonra true; config thread ve occlusionCb bunu kontrol eder. */
+        @Volatile var disposed = false
         /** monitor thread tarafından güncellenir; true = tamamen örtülü → çizme. */
         @Volatile var isOccluded = false
         /** occlusionState dispatch'i bekleniyorken true; tekrar dispatch'i önler. */
@@ -351,6 +360,8 @@ object MacLiveWallpaper {
                 } catch (_: Exception) {
                 } finally {
                     occlusionPending = false
+                    // dispose sonra başka dispatch gelmez; GC koruması artık gerekmez
+                    if (synchronized(this@ScreenWin) { disposed }) activeCallbacks.remove(this)
                 }
             }
         }
@@ -401,13 +412,28 @@ object MacLiveWallpaper {
 
             // NSWindow konfigürasyonu: background thread → dispatch → AppKit main thread
             Thread({
+                val ref = AtomicReference<Pointer?>(null)
                 try {
-                    val ref = AtomicReference<Pointer?>(null)
                     runOnMainThread { ref.set(applyNSWindowConfig(title)) }
-                    synchronized(this) { nativeWin = ref.get() }
                 } catch (e: Exception) {
                     lastError = "NSWindow config başarısız (ekran $index): ${e.message}"
                     println("[MacLiveWallpaper] HATA: ${e.message}")
+                    return@Thread
+                }
+                val win = ref.get()
+                val shouldRelease = synchronized(this) {
+                    if (disposed) true else { nativeWin = win; false }
+                }
+                if (shouldRelease && win != null) {
+                    // dispose config'den önce bitti: retain'i geri ver, hata değil
+                    val cb = object : DispatchWorkFn {
+                        override fun invoke(ctx: Pointer?) {
+                            try { msgP(win, sel("release")) } catch (_: Exception) {}
+                            finally { activeCallbacks.remove(this) }
+                        }
+                    }
+                    activeCallbacks.add(cb)
+                    dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, cb))
                 }
             }, "nswin-cfg-$index").apply { isDaemon = true }.start()
 
@@ -419,9 +445,25 @@ object MacLiveWallpaper {
         fun dispose() {
             timer.stop()
             keepaliveTimer.stop()
-            // occlusionCb activeCallbacks'ta kalır — bekleyen dispatch GC tarafından toplanmasın.
-            // Monitör nativeWin=null kontrolüyle yeni dispatch yapmayacak; nesne zarasız kalır.
-            synchronized(this) { nativeWin = null }  // monitor thread ile atomik
+            val winToRelease = synchronized(this) {
+                disposed = true
+                val w = nativeWin
+                nativeWin = null
+                w
+            }
+            if (winToRelease != null) {
+                // retain'i geri ver; EDT'yi bekleme
+                val cb = object : DispatchWorkFn {
+                    override fun invoke(ctx: Pointer?) {
+                        try { msgP(winToRelease, sel("release")) } catch (_: Exception) {}
+                        finally { activeCallbacks.remove(this) }
+                    }
+                }
+                activeCallbacks.add(cb)
+                dispatchAsyncF.invokeVoid(arrayOf(mainQueuePtr, null, cb))
+            }
+            // Bekleyen dispatch yoksa occlusionCb'yi hemen çıkar; varsa callback kendi çıkarır
+            if (!occlusionPending) activeCallbacks.remove(occlusionCb)
             frame.isVisible = false
             frame.dispose()
         }

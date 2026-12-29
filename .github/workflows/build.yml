@@ -156,16 +156,22 @@ jobs:
 
       - name: Mac aç/kapat döngü testi
         if: startsWith(matrix.label, 'macos')
-        timeout-minutes: 2
+        timeout-minutes: 5
         run: |
           APP_BIN="out-app/CanliManzara.app/Contents/MacOS/CanliManzara"
-          EXIT_CODE=0
-          "$APP_BIN" --toggle-test > toggle-test.log 2>&1 || EXIT_CODE=$?
+          FAIL=0
+          for RUN in 1 2 3; do
+            echo "--- toggle-test çalıştırma $RUN/3 ---" | tee -a toggle-test.log
+            EXIT=0
+            "$APP_BIN" --toggle-test >> toggle-test.log 2>&1 || EXIT=$?
+            if [ "$EXIT" != "0" ]; then
+              echo "::error::toggle-test çalıştırma $RUN başarısız (exit $EXIT)"
+              FAIL=1
+            fi
+          done
           cat toggle-test.log
-          if [ "$EXIT_CODE" != "0" ]; then
-            echo "::error::toggle-test başarısız (exit $EXIT_CODE)"
-            exit 1
-          fi
+          for f in hs_err_pid*.log; do [ -f "$f" ] && cp "$f" hs_err_toggle.log || true; done
+          if [ "$FAIL" = "1" ]; then exit 1; fi
 
       - name: Mac ekran görüntüleri (normal + ikisi açık + dock sol)
         if: startsWith(matrix.label, 'macos')
@@ -392,6 +398,7 @@ jobs:
             ui-settings.png
             ui-preview.png
             ui-screenshot.log
+            hs_err_toggle.log
 
       - uses: actions/upload-artifact@v4
         with:
