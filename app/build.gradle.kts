@@ -11,8 +11,8 @@ android {
         applicationId = "com.duvarkagidi.canli"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "5.0"
+        versionCode = 13
+        versionName = "6.0"
     }
 
     signingConfigs {
